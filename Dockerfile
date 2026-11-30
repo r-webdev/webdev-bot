@@ -2,7 +2,7 @@ ARG NODE_VERSION=26.13.1
 FROM node:${NODE_VERSION}-alpine AS base
 
 ENV PNPM_HOME="/pnpm"
-ENV PATH="$PNPM_HOME:$PATH"
+ENV PATH="$PNPM_HOME/bin:$PATH"
 
 WORKDIR /app
 
@@ -18,10 +18,10 @@ RUN apk add --no-cache python3 make g++
 
 ENV PRISMA_SKIP_POSTINSTALL_GENERATE=1
 
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --frozen-lockfile --production
+RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm \
+    pnpm install --store-dir /var/cache/pnpm --frozen-lockfile --production
 
 # --- Full dependencies ---
 FROM base AS deps-dev
@@ -30,10 +30,10 @@ RUN apk add --no-cache python3 make g++
 
 ENV PRISMA_SKIP_POSTINSTALL_GENERATE=1
 
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/var/cache/pnpm \
+    pnpm install --store-dir /var/cache/pnpm --frozen-lockfile
 
 # --- Build ---
 FROM deps-dev AS build
@@ -67,7 +67,7 @@ COPY --from=build --chown=node:node \
     /app/src/generated/prisma ./src/generated/prisma
 
 COPY --from=build /app/dist ./dist
-COPY package.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY .env.production ./
 
 COPY --from=build /app/assets ./assets
