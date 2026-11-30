@@ -86,11 +86,7 @@ docker ps --format "table {{.Names}}\t{{.Image}}\t{{.CreatedAt}}\t{{.Status}}"
 
 If the container was created before your last deploy, rebuild and recreate it:
 
-```bash
-git pull
-docker compose up -d --build
-docker logs -f --tail 50 webdev-bot
-```
+Re-run the [Deploy](https://github.com/r-webdev/webdev-bot/actions/workflows/deploy.yml) workflow
 
 Changes to environment variables also require recreating the container (`docker compose up -d`). A plain `docker restart` does not reload `env_file`.
 
