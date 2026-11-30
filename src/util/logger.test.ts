@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
-import { createLogger } from './logger.js';
+import { createLogger, setLogChannel } from './logger.js';
 
 const buildPrefixRegex = (feature: string, level: string) =>
   new RegExp(
@@ -9,6 +9,7 @@ const buildPrefixRegex = (feature: string, level: string) =>
 
 void describe('createLogger', () => {
   afterEach(() => {
+    setLogChannel(undefined);
     mock.restoreAll();
   });
 
@@ -44,5 +45,19 @@ void describe('createLogger', () => {
 
     assert.match(prefix as string, buildPrefixRegex('tags', 'ERROR'));
     assert.deepEqual(messages, ['Error deleting tag:', error]);
+  });
+
+  void it('forwards logs to the configured channel', () => {
+    mock.method(console, 'info', () => {});
+    const send = mock.fn(async (_message: string) => {});
+    setLogChannel({ send });
+
+    createLogger('guides').info('synced', 42);
+
+    assert.equal(send.mock.calls.length, 1);
+    assert.match(
+      send.mock.calls[0]!.arguments[0],
+      /^\[.*\] \[guides\] \[INFO\] synced 42$/
+    );
   });
 });

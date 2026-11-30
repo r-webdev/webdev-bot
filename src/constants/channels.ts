@@ -6,6 +6,7 @@ import type {
 } from 'discord.js';
 import { ChannelType } from 'discord.js';
 import { config } from '@/env.js';
+import { setLogChannel } from '@/util/logger.js';
 
 export type ChannelKey = keyof typeof config.channelIds;
 
@@ -73,4 +74,5 @@ export const resolveChannels = (guild: Guild): void => {
   (Object.keys(config.channelIds) as ChannelKey[]).forEach((key) => {
     assignResolvedChannel(key, resolveChannel(guild, key));
   });
+  setLogChannel(SERVER_CHANNELS.botLogs);
 };

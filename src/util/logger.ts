@@ -1,5 +1,3 @@
-import { SERVER_CHANNELS } from '@/constants/channels.js';
-
 const logMethod = {
   info: 'INFO',
   warn: 'WARN',
@@ -11,6 +9,16 @@ const buildPrefix = (feature: string, level: string) =>
 
 type Logger = {
   [K in keyof typeof logMethod]: (...messages: unknown[]) => void;
+};
+
+type LogChannel = {
+  send: (message: string) => Promise<unknown>;
+};
+
+let logChannel: LogChannel | undefined;
+
+export const setLogChannel = (channel: LogChannel | undefined): void => {
+  logChannel = channel;
 };
 
 /**
@@ -25,7 +33,7 @@ export const createLogger = (feature: string): Logger => {
           buildPrefix(feature, level),
           ...messages
         );
-        void SERVER_CHANNELS.botLogs?.send(
+        void logChannel?.send(
           `${buildPrefix(feature, level)} ${messages.join(' ')}`
         );
       },
