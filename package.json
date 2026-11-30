@@ -14,7 +14,7 @@
     "docker:build": "NODE_VERSION=$(cat .nvmrc | tr -d 'v') docker compose -f docker-compose.dev.yml build",
     "docker:dev": "NODE_VERSION=$(cat .nvmrc | tr -d 'v') docker compose -f docker-compose.dev.yml up -d",
     "docker:dev:stop": "docker compose -f docker-compose.dev.yml down",
-    "docker:prod": "NODE_VERSION=$(cat .nvmrc | tr -d 'v') docker compose build bot && docker compose run --rm migrate && docker compose up -d bot",
+    "docker:prod": "export NODE_VERSION=$(cat .nvmrc | tr -d 'v') && docker compose build bot && docker compose run --rm migrate && docker compose up -d bot",
     "docker:stop": "docker compose down",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
@@ -60,10 +60,5 @@
     "*.{js,ts}": "pnpm run lint:fix",
     "*.{js,ts,json}": "oxfmt --no-error-on-unmatched-pattern"
   },
-  "packageManager": "pnpm@10.17.1",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "better-sqlite3"
-    ]
-  }
+  "packageManager": "pnpm@12.21.0"
 }
