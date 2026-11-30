@@ -22,7 +22,6 @@ yarn-error.log*
 
 # tracker
 guides-tracker.json
-advent-of-code-tracker.json
 
 # Docker
 docker-compose.yml
