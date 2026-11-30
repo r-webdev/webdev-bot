@@ -19,6 +19,7 @@ type ChannelTypeMap = {
   showcaseDigest: TextChannel;
   spamDetection: TextChannel;
   archiveCategory: CategoryChannel;
+  botLogs: TextChannel;
 };
 
 const EXPECTED_DISCORD_TYPE: Record<ChannelKey, ChannelType> = {
@@ -31,6 +32,7 @@ const EXPECTED_DISCORD_TYPE: Record<ChannelKey, ChannelType> = {
   showcaseDigest: ChannelType.GuildText,
   spamDetection: ChannelType.GuildText,
   archiveCategory: ChannelType.GuildCategory,
+  botLogs: ChannelType.GuildText,
 };
 
 const resolveChannel = <Key extends ChannelKey>(

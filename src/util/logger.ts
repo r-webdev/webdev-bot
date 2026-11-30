@@ -1,3 +1,5 @@
+import { SERVER_CHANNELS } from '@/constants/channels.js';
+
 const logMethod = {
   info: 'INFO',
   warn: 'WARN',
@@ -18,11 +20,15 @@ export const createLogger = (feature: string): Logger => {
   return Object.fromEntries(
     Object.entries(logMethod).map(([method, level]) => [
       method,
-      (...messages: unknown[]) =>
+      (...messages: unknown[]) => {
         console[method as keyof Logger](
           buildPrefix(feature, level),
           ...messages
-        ),
+        );
+        void SERVER_CHANNELS.botLogs?.send(
+          `${buildPrefix(feature, level)} ${messages.join(' ')}`
+        );
+      },
     ])
   ) as Logger;
 };

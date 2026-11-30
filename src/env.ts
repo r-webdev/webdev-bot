@@ -49,6 +49,7 @@ export const config = {
     showcaseDigest: requireEnv('SHOWCASE_DIGEST_CHANNEL_ID'),
     spamDetection: requireEnv('SPAM_DETECTION_CHANNEL_ID'),
     archiveCategory: requireEnv('ARCHIVE_CATEGORY_ID'),
+    botLogs: requireEnv('BOT_LOGS_CHANNEL_ID'),
   },
   onboarding: {
     channelId: optionalEnv('ONBOARDING_CHANNEL_ID'),
