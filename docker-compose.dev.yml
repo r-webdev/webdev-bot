@@ -7,6 +7,7 @@ services:
         NODE_VERSION: ${NODE_VERSION}
     container_name: webdev-bot-dev
     restart: unless-stopped
+    command: ['sh', '-c', 'pnpm run migrate:deploy && exec pnpm run dev']
     env_file:
       - .env
     environment:

@@ -41,6 +41,7 @@ docker compose -f docker-compose.dev.yml up
 
 In development mode:
 
+- Pending database migrations run before the bot starts
 - Code changes in `src/` are automatically detected and the bot restarts
 - Full development dependencies are available
 - Logs are streamed to your terminal
@@ -69,6 +70,7 @@ docker compose up -d
 
 In production mode:
 
+- Pending database migrations run before the bot starts
 - Minimal image size (only production dependencies)
 - Optimized for runtime performance
 - Runs in detached mode by default

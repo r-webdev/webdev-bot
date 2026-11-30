@@ -67,3 +67,14 @@ model UserBotMessages {
   @@index([userId, channelId])
   @@map("user_bot_messages")
 }
+
+// Advent of Code forum posts created by the bot, one per event day.
+// The day 1 row is the countdown post created before the event opens.
+model AdventOfCode {
+  year     Int
+  day      Int
+  threadId String
+
+  @@id([year, day])
+  @@map("advent_of_code")
+}
