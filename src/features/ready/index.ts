@@ -2,7 +2,7 @@ import { Events } from 'discord.js';
 import { createEvent } from '@/common/events/create-event.js';
 import { resolveChannels } from '@/constants/channels.js';
 import { config } from '@/env.js';
-import { initializeAdventScheduler } from '@/util/advent-scheduler.js';
+import { initializeAdventScheduler } from '@/features/advent-of-code/advent-scheduler.js';
 import { initializeShowcaseDigestScheduler } from '@/features/showcase-digest/triggers.js';
 import { fetchAndCachePublicChannelsMessages } from '@/util/channel-prefetch.js';
 import { syncGuidesToChannel } from '@/util/post-guides.js';
@@ -67,7 +67,7 @@ export const readyEvent = createEvent(
     }
 
     try {
-      initializeAdventScheduler(client, config.channelIds.adventOfCode);
+      initializeAdventScheduler();
     } catch (error) {
       adventOfCodeLogger.error(
         '❌ Failed to initialize Advent of Code scheduler:',
