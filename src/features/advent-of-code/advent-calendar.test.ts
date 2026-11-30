@@ -89,7 +89,7 @@ void describe('getPostContent', () => {
   void it('renders a relative Discord timestamp for the event start during the countdown', () => {
     assert.equal(
       getPostContent({ year: 2026, day: 1, phase: 'countdown' }),
-      'Advent of Code 2026 starts <t:1796083200:R>'
+      'Advent of Code 2026 starts <t:1796101200:R>'
     );
   });
 

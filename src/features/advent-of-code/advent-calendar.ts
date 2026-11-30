@@ -2,6 +2,7 @@ import { time } from 'discord.js';
 
 export const POST_BEFORE_DAYS = 3;
 export const FINAL_DAY = 12;
+export const EVENT_TIME_ZONE = 'EST';
 
 export type AdventPostPhase = 'countdown' | 'open';
 
@@ -17,7 +18,9 @@ const getEventStartDate = (year: number): Temporal.PlainDate =>
   Temporal.PlainDate.from({ year, month: 12, day: 1 });
 
 const getEventStartInstant = (year: number): Temporal.Instant =>
-  getEventStartDate(year).toZonedDateTime({ timeZone: 'UTC' }).toInstant();
+  getEventStartDate(year)
+    .toZonedDateTime({ timeZone: EVENT_TIME_ZONE })
+    .toInstant();
 
 export const getAdventPostStep = (
   today: Temporal.PlainDate
