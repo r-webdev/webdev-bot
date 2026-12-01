@@ -6,7 +6,7 @@ import {
   EVENT_TIME_ZONE,
   type AdventPostStep,
   getAdventPostAction,
-  getAdventPostStep,
+  getAdventPostSteps,
   getPostContent,
   getThreadTitle,
 } from './advent-calendar.js';
@@ -27,7 +27,7 @@ const createPost = async (step: AdventPostStep): Promise<void> => {
   logger.info(`✅ Created Advent of Code post: ${title}`);
 };
 
-const revealFirstDay = async (
+const revealPost = async (
   threadId: string,
   step: AdventPostStep
 ): Promise<void> => {
@@ -57,13 +57,7 @@ const revealFirstDay = async (
   logger.info(`✅ Revealed Advent of Code day ${step.day} for ${step.year}`);
 };
 
-const runAdventPostCheck = async (): Promise<void> => {
-  const step = getAdventPostStep(Temporal.Now.plainDateISO(EVENT_TIME_ZONE));
-
-  if (step === null) {
-    return;
-  }
-
+const processAdventPostStep = async (step: AdventPostStep): Promise<void> => {
   const existingPost = await prisma.adventOfCode.findUnique({
     where: { year_day: { year: step.year, day: step.day } },
   });
@@ -75,7 +69,20 @@ const runAdventPostCheck = async (): Promise<void> => {
   }
 
   if (action === 'reveal' && existingPost) {
-    await revealFirstDay(existingPost.threadId, step);
+    await revealPost(existingPost.threadId, step);
+  }
+};
+
+const runAdventPostCheck = async (): Promise<void> => {
+  const steps = getAdventPostSteps(Temporal.Now.plainDateISO(EVENT_TIME_ZONE));
+
+  for (const step of steps) {
+    await processAdventPostStep(step).catch((error) => {
+      logger.error(
+        `❌ Failed to process Advent of Code day ${step.day} for ${step.year}:`,
+        error
+      );
+    });
   }
 };
 
@@ -86,8 +93,8 @@ const runScheduledAdventPostCheck = (): void => {
 };
 
 /**
- * Posts a countdown to the event start, edits it into the day 1 link when the
- * event opens, and posts each following day at midnight EST.
+ * Posts each day's countdown before it opens, edits every post into its puzzle
+ * link when the day opens, and re-checks daily at midnight EST.
  */
 export function initializeAdventScheduler(): void {
   logger.info('🎄 Initializing Advent of Code scheduler...');
