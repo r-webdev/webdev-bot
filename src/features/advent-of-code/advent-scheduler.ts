@@ -3,6 +3,7 @@ import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { prisma } from '@/db/prisma.js';
 import { createLogger } from '@/util/logger.js';
 import {
+  EVENT_TIME_ZONE,
   type AdventPostStep,
   getAdventPostAction,
   getAdventPostStep,
@@ -57,7 +58,7 @@ const revealFirstDay = async (
 };
 
 const runAdventPostCheck = async (): Promise<void> => {
-  const step = getAdventPostStep(Temporal.Now.plainDateISO('UTC'));
+  const step = getAdventPostStep(Temporal.Now.plainDateISO(EVENT_TIME_ZONE));
 
   if (step === null) {
     return;
@@ -86,7 +87,7 @@ const runScheduledAdventPostCheck = (): void => {
 
 /**
  * Posts a countdown to the event start, edits it into the day 1 link when the
- * event opens, and posts each following day at midnight UTC.
+ * event opens, and posts each following day at midnight EST.
  */
 export function initializeAdventScheduler(): void {
   logger.info('🎄 Initializing Advent of Code scheduler...');
@@ -94,10 +95,10 @@ export function initializeAdventScheduler(): void {
   runScheduledAdventPostCheck();
 
   cron.schedule('0 0 * * *', runScheduledAdventPostCheck, {
-    timezone: 'UTC',
+    timezone: EVENT_TIME_ZONE,
   });
 
   logger.info(
-    '✅ Advent of Code scheduler initialized (runs daily at midnight UTC)'
+    '✅ Advent of Code scheduler initialized (runs daily at midnight EST)'
   );
 }
