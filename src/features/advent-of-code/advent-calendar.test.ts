@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getAdventPostAction,
-  getAdventPostStep,
+  getAdventPostSteps,
   getPostContent,
   getThreadTitle,
 } from './advent-calendar.js';
@@ -10,54 +10,51 @@ import {
 const toPlainDate = (isoDate: string): Temporal.PlainDate =>
   Temporal.PlainDate.from(isoDate);
 
-void describe('getAdventPostStep', () => {
-  void it('returns null before the countdown window opens', () => {
-    assert.equal(getAdventPostStep(toPlainDate('2026-11-27')), null);
-    assert.equal(getAdventPostStep(toPlainDate('2026-01-05')), null);
+void describe('getAdventPostSteps', () => {
+  void it('returns no steps before the first countdown window opens', () => {
+    assert.deepEqual(getAdventPostSteps(toPlainDate('2026-11-27')), []);
+    assert.deepEqual(getAdventPostSteps(toPlainDate('2026-01-05')), []);
   });
 
-  void it('returns a day 1 countdown step from 3 days before the event until its start', () => {
-    assert.deepEqual(getAdventPostStep(toPlainDate('2026-11-28')), {
-      year: 2026,
-      day: 1,
-      phase: 'countdown',
-    });
-    assert.deepEqual(getAdventPostStep(toPlainDate('2026-11-30')), {
-      year: 2026,
-      day: 1,
-      phase: 'countdown',
-    });
+  void it('returns the day 1 countdown from 3 days before the event until its start', () => {
+    assert.deepEqual(getAdventPostSteps(toPlainDate('2026-11-28')), [
+      { year: 2026, day: 1, phase: 'countdown' },
+    ]);
+    assert.deepEqual(getAdventPostSteps(toPlainDate('2026-11-30')), [
+      { year: 2026, day: 1, phase: 'countdown' },
+    ]);
   });
 
-  void it('returns the event day when the event is open', () => {
-    assert.deepEqual(getAdventPostStep(toPlainDate('2026-12-01')), {
-      year: 2026,
-      day: 1,
-      phase: 'open',
-    });
-    assert.deepEqual(getAdventPostStep(toPlainDate('2026-12-05')), {
-      year: 2026,
-      day: 5,
-      phase: 'open',
-    });
-    assert.deepEqual(getAdventPostStep(toPlainDate('2026-12-12')), {
-      year: 2026,
-      day: 12,
-      phase: 'open',
-    });
+  void it('returns the next day countdown 1 day before it opens', () => {
+    assert.deepEqual(getAdventPostSteps(toPlainDate('2026-12-01')), [
+      { year: 2026, day: 1, phase: 'open' },
+      { year: 2026, day: 2, phase: 'countdown' },
+    ]);
+    assert.deepEqual(getAdventPostSteps(toPlainDate('2026-12-05')), [
+      { year: 2026, day: 1, phase: 'open' },
+      { year: 2026, day: 2, phase: 'open' },
+      { year: 2026, day: 3, phase: 'open' },
+      { year: 2026, day: 4, phase: 'open' },
+      { year: 2026, day: 5, phase: 'open' },
+      { year: 2026, day: 6, phase: 'countdown' },
+    ]);
   });
 
-  void it('returns null after the final day', () => {
-    assert.equal(getAdventPostStep(toPlainDate('2026-12-13')), null);
-    assert.equal(getAdventPostStep(toPlainDate('2026-12-31')), null);
+  void it('returns every day as open once the final day has started', () => {
+    const steps = getAdventPostSteps(toPlainDate('2026-12-12'));
+
+    assert.equal(steps.length, 12);
+    assert.ok(steps.every((step) => step.phase === 'open'));
+    assert.equal(steps.at(-1)?.day, 12);
+  });
+
+  void it('returns no steps after the final day', () => {
+    assert.deepEqual(getAdventPostSteps(toPlainDate('2026-12-13')), []);
+    assert.deepEqual(getAdventPostSteps(toPlainDate('2026-12-31')), []);
   });
 });
 
 void describe('getAdventPostAction', () => {
-  void it('does nothing without a step', () => {
-    assert.equal(getAdventPostAction(null, false), 'none');
-  });
-
   void it('creates a post when none exists for the step', () => {
     const countdownStep = { year: 2026, day: 1, phase: 'countdown' as const };
     const openDayStep = { year: 2026, day: 4, phase: 'open' as const };
@@ -66,22 +63,18 @@ void describe('getAdventPostAction', () => {
     assert.equal(getAdventPostAction(openDayStep, false), 'create');
   });
 
-  void it('reveals the link on day 1 when the countdown post exists', () => {
+  void it('reveals the link on an open day when its post exists', () => {
     const openDayOneStep = { year: 2026, day: 1, phase: 'open' as const };
+    const openDayFourStep = { year: 2026, day: 4, phase: 'open' as const };
 
     assert.equal(getAdventPostAction(openDayOneStep, true), 'reveal');
+    assert.equal(getAdventPostAction(openDayFourStep, true), 'reveal');
   });
 
-  void it('does nothing while the countdown is still running and the post exists', () => {
-    const countdownStep = { year: 2026, day: 1, phase: 'countdown' as const };
+  void it('does nothing while a countdown is still running and the post exists', () => {
+    const countdownStep = { year: 2026, day: 2, phase: 'countdown' as const };
 
     assert.equal(getAdventPostAction(countdownStep, true), 'none');
-  });
-
-  void it('does nothing for later days when the post exists', () => {
-    const openDayStep = { year: 2026, day: 2, phase: 'open' as const };
-
-    assert.equal(getAdventPostAction(openDayStep, true), 'none');
   });
 });
 
@@ -90,6 +83,13 @@ void describe('getPostContent', () => {
     assert.equal(
       getPostContent({ year: 2026, day: 1, phase: 'countdown' }),
       'Advent of Code 2026 starts <t:1796101200:R>'
+    );
+  });
+
+  void it('renders a relative Discord timestamp for a later day countdown', () => {
+    assert.equal(
+      getPostContent({ year: 2026, day: 2, phase: 'countdown' }),
+      'Day 2 starts <t:1796187600:R>'
     );
   });
 

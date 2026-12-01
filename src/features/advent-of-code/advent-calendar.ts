@@ -1,6 +1,7 @@
 import { time } from 'discord.js';
 
-export const POST_BEFORE_DAYS = 3;
+export const POST_FIRST_DAY_BEFORE_DAYS = 3;
+export const POST_BEFORE_DAYS = 1;
 export const FINAL_DAY = 12;
 export const EVENT_TIME_ZONE = 'EST';
 
@@ -14,52 +15,57 @@ export type AdventPostStep = {
 
 export type AdventPostAction = 'create' | 'reveal' | 'none';
 
-const getEventStartDate = (year: number): Temporal.PlainDate =>
-  Temporal.PlainDate.from({ year, month: 12, day: 1 });
+const getDayOpenDate = (year: number, day: number): Temporal.PlainDate =>
+  Temporal.PlainDate.from({ year, month: 12, day });
 
-const getEventStartInstant = (year: number): Temporal.Instant =>
-  getEventStartDate(year)
+const getDayOpenInstant = (year: number, day: number): Temporal.Instant =>
+  getDayOpenDate(year, day)
     .toZonedDateTime({ timeZone: EVENT_TIME_ZONE })
     .toInstant();
 
-export const getAdventPostStep = (
+const getCountdownDate = (year: number, day: number): Temporal.PlainDate => {
+  const daysBeforeOpen =
+    day === 1 ? POST_FIRST_DAY_BEFORE_DAYS : POST_BEFORE_DAYS;
+
+  return getDayOpenDate(year, day).subtract({ days: daysBeforeOpen });
+};
+
+export const getAdventPostSteps = (
   today: Temporal.PlainDate
-): AdventPostStep | null => {
-  const eventStartDate = getEventStartDate(today.year);
-  const countdownStartDate = eventStartDate.subtract({
-    days: POST_BEFORE_DAYS,
-  });
+): AdventPostStep[] => {
+  const finalDayDate = getDayOpenDate(today.year, FINAL_DAY);
 
-  if (Temporal.PlainDate.compare(today, countdownStartDate) < 0) {
-    return null;
+  if (Temporal.PlainDate.compare(today, finalDayDate) > 0) {
+    return [];
   }
 
-  if (Temporal.PlainDate.compare(today, eventStartDate) < 0) {
-    return { year: today.year, day: 1, phase: 'countdown' };
-  }
+  return Array.from({ length: FINAL_DAY }, (_, index) => index + 1).flatMap(
+    (day): AdventPostStep[] => {
+      if (
+        Temporal.PlainDate.compare(today, getCountdownDate(today.year, day)) < 0
+      ) {
+        return [];
+      }
 
-  const day = eventStartDate.until(today, { largestUnit: 'days' }).days + 1;
+      const phase: AdventPostPhase =
+        Temporal.PlainDate.compare(today, getDayOpenDate(today.year, day)) < 0
+          ? 'countdown'
+          : 'open';
 
-  if (day > FINAL_DAY) {
-    return null;
-  }
-
-  return { year: today.year, day, phase: 'open' };
+      return [{ year: today.year, day, phase }];
+    }
+  );
 };
 
 export const getAdventPostAction = (
-  step: AdventPostStep | null,
+  step: AdventPostStep,
   hasExistingPost: boolean
 ): AdventPostAction => {
-  if (step === null) {
-    return 'none';
-  }
-
   if (!hasExistingPost) {
     return 'create';
   }
 
-  return step.phase === 'open' && step.day === 1 ? 'reveal' : 'none';
+  return step.phase === 'open' ? 'reveal' : 'none';
 };
 
 export const getThreadTitle = (year: number, day: number): string =>
@@ -67,10 +73,12 @@ export const getThreadTitle = (year: number, day: number): string =>
 
 export const getPostContent = (step: AdventPostStep): string => {
   if (step.phase === 'countdown') {
-    const startUnixSeconds = Math.floor(
-      getEventStartInstant(step.year).epochMilliseconds / 1000
+    const openUnixSeconds = Math.floor(
+      getDayOpenInstant(step.year, step.day).epochMilliseconds / 1000
     );
-    return `Advent of Code ${step.year} starts ${time(startUnixSeconds, 'R')}`;
+    const label =
+      step.day === 1 ? `Advent of Code ${step.year}` : `Day ${step.day}`;
+    return `${label} starts ${time(openUnixSeconds, 'R')}`;
   }
 
   return `https://adventofcode.com/${step.year}/day/${step.day}`;
