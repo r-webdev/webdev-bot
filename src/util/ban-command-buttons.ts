@@ -15,8 +15,6 @@ import { customId, parseCustomId } from '@/util/custom-id.js';
 import { isModerator } from '@/util/permissions.js';
 
 export type BanCommandAction = {
-  // Short key stored in the custom id (has to round-trip through it).
-  key: string;
   // Button label, also used as the ban reason in the generated command.
   label: string;
   // Dyno command to generate: a timed ban or a softban (message purge).
@@ -24,6 +22,9 @@ export type BanCommandAction = {
   // Dyno duration syntax (e.g. 30d, 356d). Only applies to 'ban'.
   duration: string | null;
 };
+
+// Keyed by the short identifier stored in the button custom id.
+export type BanCommandActions = Record<string, BanCommandAction>;
 
 export type BanCommandButtons = {
   buildButtons: (
@@ -76,7 +77,7 @@ export const createBanCommandButtons = ({
   actions,
 }: {
   id: string;
-  actions: BanCommandAction[];
+  actions: BanCommandActions;
 }): BanCommandButtons => {
   const handler: ButtonSubmitInteraction = {
     commandName: id,
@@ -91,7 +92,7 @@ export const createBanCommandButtons = ({
       }
 
       const [, key, targetId] = parseCustomId(interaction.customId);
-      const action = actions.find((option) => option.key === key);
+      const action = key ? actions[key] : undefined;
       if (!action || !targetId) {
         await interaction.reply({
           content: 'Unable to build the ban command.',
@@ -113,10 +114,10 @@ export const createBanCommandButtons = ({
   return {
     buildButtons: (targetId: string) => {
       const row = new ActionRowBuilder<MessageActionRowComponentBuilder>();
-      for (const action of actions) {
+      for (const [key, action] of Object.entries(actions)) {
         row.addComponents(
           new ButtonBuilder()
-            .setCustomId(customId(id, action.key, targetId))
+            .setCustomId(customId(id, key, targetId))
             .setLabel(action.label)
             .setStyle(
               action.command === 'softban'
