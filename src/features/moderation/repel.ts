@@ -23,6 +23,7 @@ import { getPublicChannels } from '../../util/channel.js';
 import { logToChannel } from '../../util/channel-logging.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { createLogger } from '@/util/logger.js';
+import { buildRepelBanButtons } from './repel-ban-buttons.js';
 
 const logger = createLogger('moderation');
 
@@ -382,9 +383,12 @@ const logRepelAction = async ({
   await logToChannel({
     channel: SERVER_CHANNELS.repelLogs,
     content: {
-      type: 'embed',
-      embed,
-      content: mentionText,
+      type: 'custom',
+      options: {
+        embeds: embed,
+        content: mentionText,
+        components: [buildRepelBanButtons(target.id)],
+      },
     },
   });
 };
