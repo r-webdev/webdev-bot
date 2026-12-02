@@ -28,21 +28,33 @@ export const interactionCreateEvent = createEvent(
       return;
     }
     if (interaction.isButton()) {
+      logger.info(
+        `Received button interaction with custom ID: ${interaction.customId}`
+      );
       await handleButtonInteraction(interaction);
       return;
     }
 
     if (interaction.isModalSubmit()) {
+      logger.info(
+        `Received modal submit interaction with custom ID: ${interaction.customId}`
+      );
       await handleModalInteraction(interaction);
       return;
     }
 
     if (interaction.isStringSelectMenu()) {
+      logger.info(
+        `Received select menu interaction with custom ID: ${interaction.customId}`
+      );
       await handleSelectMenuInteraction(interaction);
       return;
     }
 
     if (interaction.isAutocomplete()) {
+      logger.info(
+        `Received autocomplete interaction with custom ID: ${interaction.commandName}`
+      );
       await handleAutoCompleteInteraction(interaction);
       return;
     }
