@@ -1,4 +1,4 @@
-import { createBanCommandButtons } from '@/util/ban-command-buttons.js';
+import { createBanCommandButtons } from './ban-command-buttons.js';
 
 const repelBanButtons = createBanCommandButtons({
   id: 'repel-ban',

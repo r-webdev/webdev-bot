@@ -9,7 +9,7 @@ import {
   ThumbnailBuilder,
 } from 'discord.js';
 import { timeToString } from '@/constants/time.js';
-import { buildSpamBanButtons } from './ban-buttons.js';
+import { buildSpamBanButtons } from '@/features/ban-buttons/spam-ban-buttons.js';
 import type { Rule } from './rules-config.js';
 
 const makeLogMessageTitleAndContent = (title: string, content: string) => {

@@ -23,7 +23,7 @@ import { getPublicChannels } from '../../util/channel.js';
 import { logToChannel } from '../../util/channel-logging.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { createLogger } from '@/util/logger.js';
-import { buildRepelBanButtons } from './repel-ban-buttons.js';
+import { buildRepelBanButtons } from '@/features/ban-buttons/repel-ban-buttons.js';
 
 const logger = createLogger('moderation');
 
