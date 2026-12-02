@@ -2,6 +2,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  codeBlock,
   type GuildMember,
   type MessageActionRowComponentBuilder,
   MessageFlags,
@@ -84,7 +85,7 @@ export const createBanCommandButtons = ({
 
       const command = buildBanCommand(targetId, action);
       await interaction.reply({
-        content: `# Copy and run this ban command:\n\`\`\`\n${command}\n\`\`\``,
+        content: `# Copy and run this ban command:\n${codeBlock(command)}`,
         flags: MessageFlags.Ephemeral,
       });
     },
