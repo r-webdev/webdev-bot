@@ -9,6 +9,7 @@ import {
   ThumbnailBuilder,
 } from 'discord.js';
 import { timeToString } from '@/constants/time.js';
+import { buildSpamBanButtons } from './ban-buttons.js';
 import type { Rule } from './rules-config.js';
 
 const makeLogMessageTitleAndContent = (title: string, content: string) => {
@@ -171,9 +172,11 @@ export const defaultLogFunction: LogFunction = async (options) => {
     .addSectionComponents(sectionComponent)
     .setAccentColor(Colors.Red);
 
+  const banButtons = buildSpamBanButtons(options.messages[0].author.id);
+
   await options.logChannel.send({
     flags: MessageFlags.IsComponentsV2,
     allowedMentions: { users: undefined },
-    components: [containerComponent],
+    components: [containerComponent, banButtons],
   });
 };
