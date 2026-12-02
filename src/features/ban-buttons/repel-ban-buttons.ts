@@ -3,8 +3,8 @@ import { createBanCommandButtons } from './ban-command-buttons.js';
 const repelBanButtons = createBanCommandButtons({
   id: 'repel-ban',
   actions: {
-    solicit: { label: 'Solicit/Recruit', command: 'ban', duration: '356d' },
-    scam: { label: 'Scam', command: 'ban', duration: '356d' },
+    solicit: { label: 'Solicit/Recruit', command: 'ban', duration: '30d' },
+    scam: { label: 'Scam', command: 'ban', duration: '30d' },
     disruptive: { label: 'Disruptive', command: 'ban', duration: '30d' },
     hacked: { label: 'Hacked', command: 'softban', duration: null },
   },
