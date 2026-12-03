@@ -380,12 +380,7 @@ export const repelCommand = createSlashCommand({
 
     const commandUser = interaction.member as GuildMember;
 
-    const canRepel = checkCanRepel({
-      hasModeratePermission: commandUser.permissions.has(
-        PermissionFlagsBits.ModerateMembers
-      ),
-      hasRepelRole: commandUser.roles.cache.has(repelRole.id),
-    });
+    const canRepel = checkCanRepel({commandUser, repelRole});
     if (!canRepel.ok) {
       await interaction.editReply({ content: `❌ ${canRepel.message}` });
       return;
