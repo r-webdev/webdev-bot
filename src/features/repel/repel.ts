@@ -254,7 +254,7 @@ const logRepelAction = async ({
       channelInfo,
       commandString: buildCommandString(interaction),
     }),
-    buildResultEmbed({ target, member, reason, duration, dmSent: dm.sent }),
+    buildResultEmbed({ target, member, reason, duration, shouldSendDm: dm.shouldSend, dmSent: dm.sent }),
     buildDeletedMessagesEmbed(deletedMessages),
     ...(failedChannelsEmbed !== null ? [failedChannelsEmbed] : []),
   ];
