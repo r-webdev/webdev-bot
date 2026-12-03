@@ -33,17 +33,13 @@ export type LogFunction<T = Rule> = (
 export const createLogTextContent = <T extends Rule>(
   options: LogFunctionOptions<T>
 ) => {
+  const author = options.messages[0].author;
   const content: string[] = [];
 
   content.push(
     makeLogMessageTitleAndContent('Rule Broken', `${options.reason}\n`)
   );
-  content.push(
-    makeLogMessageTitleAndContent(
-      'User',
-      `<@${options.messages[0].author.id}>\n`
-    )
-  );
+  content.push(makeLogMessageTitleAndContent('User', `<@${author.id}>\n`));
 
   switch (options.rule.type) {
     case 'contentBased': {
@@ -153,6 +149,8 @@ export const createLogTextContent = <T extends Rule>(
 };
 
 export const defaultLogFunction: LogFunction = async (options) => {
+  const author = options.messages[0].author;
+
   if (!options.logChannel?.isSendable()) {
     return;
   }
@@ -163,16 +161,14 @@ export const defaultLogFunction: LogFunction = async (options) => {
   const sectionComponent = new SectionBuilder()
     .addTextDisplayComponents(textTextDisplayComponent)
     .setThumbnailAccessory(
-      new ThumbnailBuilder().setURL(
-        options.messages[0].author.displayAvatarURL()
-      )
+      new ThumbnailBuilder().setURL(author.displayAvatarURL())
     );
 
   const containerComponent = new ContainerBuilder()
     .addSectionComponents(sectionComponent)
     .setAccentColor(Colors.Red);
 
-  const banButtons = buildSpamBanButtons(options.messages[0].author.id);
+  const banButtons = buildSpamBanButtons(author.id);
 
   await options.logChannel.send({
     flags: MessageFlags.IsComponentsV2,
