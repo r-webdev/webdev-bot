@@ -1,15 +1,14 @@
 import {
   ApplicationCommandOptionType,
   ChannelType,
+  channelMention,
   type ChatInputCommandInteraction,
   Colors,
   ContainerBuilder,
-  EmbedBuilder,
   type GuildMember,
   type Message,
   MessageFlags,
-  PermissionFlagsBits,
-  type Role,
+  roleMention,
   type TextChannel,
   TextDisplayBuilder,
   type User,
@@ -24,85 +23,24 @@ import { logToChannel } from '../../util/channel-logging.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { createLogger } from '@/util/logger.js';
 import { buildRepelBanButtons } from '@/features/ban-buttons/repel-ban-buttons.js';
+import {
+  buildCommandEmbed,
+  buildDeletedMessagesEmbed,
+  buildFailedChannelsEmbed,
+  buildResultEmbed,
+} from './embeds.js';
+import {
+  checkCanRepel,
+  checkCanRepelTarget,
+  DEFAULT_LOOK_BACK_MS,
+  DEFAULT_TIMEOUT_DURATION_MS,
+  type DeletedMessageSnapshot,
+  isTimedOut,
+  isWithinLookback,
+  resolveTimeoutDuration,
+} from './util.js';
 
 const logger = createLogger('moderation');
-
-const DEFAULT_LOOK_BACK_MS = 10 * MINUTE;
-const DEFAULT_TIMEOUT_DURATION_MS = 1 * HOUR;
-
-const isUserTimedOut = (target: GuildMember) => {
-  return target.communicationDisabledUntilTimestamp
-    ? target.communicationDisabledUntilTimestamp > Date.now()
-    : false;
-};
-
-const checkCanRepel = ({
-  commandUser,
-  repelRole,
-}: {
-  commandUser: GuildMember;
-  repelRole: Role;
-}): {
-  ok: boolean;
-  message?: string;
-} => {
-  const hasPermission =
-    commandUser.permissions.has(PermissionFlagsBits.ModerateMembers) ||
-    commandUser.roles.cache.has(repelRole.id);
-  if (!hasPermission) {
-    return {
-      ok: false,
-      message: 'You do not have permission to use this command.',
-    };
-  }
-  return { ok: true };
-};
-
-const checkCanRepelTarget = ({
-  target,
-  commandUser,
-  botMember,
-}: {
-  target: User | GuildMember;
-  commandUser: GuildMember;
-  botMember: GuildMember;
-}): {
-  ok: boolean;
-  message?: string;
-} => {
-  if (!isUserInServer(target)) {
-    return { ok: true };
-  }
-
-  if (target.user.bot) {
-    return { ok: false, message: 'You cannot repel a bot.' };
-  }
-
-  if (target.id === commandUser.id) {
-    return { ok: false, message: 'You cannot repel yourself.' };
-  }
-
-  const isTargetServerOwner = target.id === target.guild.ownerId;
-  if (isTargetServerOwner) {
-    return { ok: false, message: 'You cannot repel the server owner.' };
-  }
-
-  if (target.roles.highest.position >= commandUser.roles.highest.position) {
-    return {
-      ok: false,
-      message: 'You cannot repel this user due to role hierarchy.',
-    };
-  }
-
-  if (target.roles.highest.position >= botMember.roles.highest.position) {
-    return {
-      ok: false,
-      message: 'I cannot repel this user due to role hierarchy.',
-    };
-  }
-
-  return { ok: true };
-};
 
 const sendReasonToTarget = async ({
   target,
@@ -169,7 +107,7 @@ const handleTimeout = async ({
   if (
     durationInMilliseconds === 0 ||
     !isUserInServer(target) ||
-    isUserTimedOut(target)
+    isTimedOut(target.communicationDisabledUntilTimestamp, Date.now())
   ) {
     return 0;
   }
@@ -203,15 +141,16 @@ const handleDeleteMessages = async ({
   channels: TextChannel[];
   lookBack: number;
 }) => {
+  const now = Date.now();
   let deleted = 0;
   const failedChannels: string[] = [];
+  const deletedMessages: DeletedMessageSnapshot[] = [];
 
-  // Collect all target messages from all channels and find the latest timestamp
+  // Collect the target's messages from each channel
   const channelMessages: Array<{
     channel: TextChannel;
     targetMessages: Map<string, Message>;
   }> = [];
-  let latestMessageTimestamp = 0;
 
   for (const channel of channels) {
     const targetMessages = new Map<string, Message>();
@@ -223,10 +162,6 @@ const handleDeleteMessages = async ({
         message.deletable
       ) {
         targetMessages.set(id, message);
-        latestMessageTimestamp = Math.max(
-          latestMessageTimestamp,
-          message.createdTimestamp
-        );
       }
     }
 
@@ -235,20 +170,26 @@ const handleDeleteMessages = async ({
     }
   }
 
-  // If no messages found from the target user, return early
-  if (latestMessageTimestamp === 0) {
-    return { deleted: 0, failedChannels: [] };
+  if (channelMessages.length === 0) {
+    return { deleted: 0, failedChannels: [], deletedMessages: [] };
   }
 
-  // Delete messages within the lookback window from the latest message
+  // Delete messages sent within the lookback window before the command was run
   await Promise.allSettled(
     channelMessages.map(async ({ channel, targetMessages }) => {
       try {
         const messagesToDelete: string[] = [];
+        const snapshots: DeletedMessageSnapshot[] = [];
 
         for (const [id, message] of targetMessages) {
-          if (latestMessageTimestamp - message.createdTimestamp < lookBack) {
+          if (isWithinLookback(now, message.createdTimestamp, lookBack)) {
             messagesToDelete.push(id);
+            snapshots.push({
+              channelId: message.channelId,
+              content: message.content,
+              createdTimestamp: message.createdTimestamp,
+              attachmentCount: message.attachments.size,
+            });
           }
         }
 
@@ -257,6 +198,7 @@ const handleDeleteMessages = async ({
         }
         await channel.bulkDelete(messagesToDelete, true);
         deleted += messagesToDelete.length;
+        deletedMessages.push(...snapshots);
       } catch (error) {
         logger.error(
           `Error deleting messages in channel ${channel.name}:`,
@@ -272,7 +214,7 @@ const handleDeleteMessages = async ({
       `Failed to delete messages in ${failedChannels.length} channel(s).`
     );
   }
-  return { deleted, failedChannels };
+  return { deleted, failedChannels, deletedMessages };
 };
 
 const logRepelAction = async ({
@@ -280,7 +222,7 @@ const logRepelAction = async ({
   member,
   target,
   duration,
-  deleteCount,
+  deletedMessages,
   reason,
   failedChannels,
   dm,
@@ -290,7 +232,7 @@ const logRepelAction = async ({
   target: User | GuildMember;
   reason: string;
   duration?: number;
-  deleteCount: number;
+  deletedMessages: DeletedMessageSnapshot[];
   failedChannels: string[];
   dm: {
     sent: boolean;
@@ -300,92 +242,41 @@ const logRepelAction = async ({
   const channelInfo =
     interaction.channel?.type === ChannelType.GuildVoice
       ? `**${interaction.channel.name}** voice chat`
-      : `<#${interaction.channelId}>`;
-  const memberAuthor = {
-    name: member.user.tag,
-    iconURL: member.user.displayAvatarURL(),
-  };
-  const targetAuthor = {
-    name: isUserInServer(target)
-      ? `${target.user.tag} | Repel | ${target.user.username}`
-      : `${target.tag} | Repel | ${target.username}`,
-    iconURL: isUserInServer(target)
-      ? target.user.displayAvatarURL()
-      : target.displayAvatarURL(),
-  };
-
-  const commandEmbed = new EmbedBuilder()
-    .setAuthor(memberAuthor)
-    .setDescription(
-      `Used \`repel\` command in ${channelInfo}.\n${buildCommandString(interaction)}`
-    )
-    .setColor('Green')
-    .setTimestamp();
-  const resultEmbed = new EmbedBuilder()
-    .setAuthor(targetAuthor)
-    .addFields(
-      {
-        name: 'Target',
-        value: `<@${target.id}>`,
-        inline: true,
-      },
-      {
-        name: 'Moderator',
-        value: `<@${member.id}>`,
-        inline: true,
-      },
-      {
-        name: 'Reason',
-        value: reason,
-        inline: true,
-      },
-      {
-        name: 'Deleted Messages',
-        value: deleteCount.toString(),
-        inline: true,
-      },
-      {
-        name: 'Timeout Duration',
-        value: duration ? `${timeToString(duration)}` : 'No Timeout',
-        inline: true,
-      }
-    )
-    .setColor('Orange')
-    .setTimestamp();
-
-  if (dm.shouldSend) {
-    resultEmbed.addFields({
-      name: 'DM Sent',
-      value: dm.sent ? 'Yes' : 'No',
-      inline: true,
-    });
-  }
+      : channelMention(interaction.channelId);
 
   const failedChannelsEmbed =
-    failedChannels.length > 0
-      ? new EmbedBuilder()
-          .setTitle('Failed to delete messages in the following channels:')
-          .setDescription(failedChannels.map((id) => `<#${id}>`).join('\n'))
-          .setColor('Red')
-          .setTimestamp()
-      : null;
+    failedChannels.length > 0 ? buildFailedChannelsEmbed(failedChannels) : null;
+
+  const embeds = [
+    buildCommandEmbed({
+      member,
+      channelInfo,
+      commandString: buildCommandString(interaction),
+    }),
+    buildResultEmbed({
+      target,
+      member,
+      reason,
+      duration,
+      shouldSendDm: dm.shouldSend,
+      dmSent: dm.sent,
+    }),
+    buildDeletedMessagesEmbed(deletedMessages),
+    ...(failedChannelsEmbed !== null ? [failedChannelsEmbed] : []),
+  ];
 
   const modMessage =
     interaction.options.getString(RepelOptions.MESSAGE_FOR_MODS) ?? false;
   const mentionText = modMessage
-    ? `${config.roleIds.moderators.map((id) => `<@&${id}>`).join(' ')} - ${modMessage}`
+    ? `${config.roleIds.moderators.map((id) => roleMention(id)).join(' ')} - ${modMessage}`
     : undefined;
-  const embed =
-    failedChannelsEmbed !== null
-      ? [commandEmbed, resultEmbed, failedChannelsEmbed]
-      : [commandEmbed, resultEmbed];
 
   await logToChannel({
     channel: SERVER_CHANNELS.repelLogs,
     content: {
       type: 'custom',
       options: {
-        embeds: embed,
+        embeds,
         content: mentionText,
         components: [buildRepelBanButtons(target.id)],
       },
@@ -509,11 +400,17 @@ export const repelCommand = createSlashCommand({
       return;
     }
 
-    const canRepelTarget = checkCanRepelTarget({
-      target,
-      commandUser,
-      botMember,
-    });
+    const canRepelTarget = isUserInServer(target)
+      ? checkCanRepelTarget({
+          isBot: target.user.bot,
+          targetId: target.id,
+          commandUserId: commandUser.id,
+          guildOwnerId: target.guild.ownerId,
+          targetRolePosition: target.roles.highest.position,
+          commandUserRolePosition: commandUser.roles.highest.position,
+          botRolePosition: botMember.roles.highest.position,
+        })
+      : { ok: true };
     if (!canRepelTarget.ok) {
       await interaction.editReply({ content: `❌ ${canRepelTarget.message}` });
       return;
@@ -528,19 +425,17 @@ export const repelCommand = createSlashCommand({
 
       const timeout = await handleTimeout({
         target: target,
-        durationInMilliseconds:
-          timeoutHours !== null
-            ? timeoutHours * HOUR
-            : DEFAULT_TIMEOUT_DURATION_MS,
+        durationInMilliseconds: resolveTimeoutDuration(timeoutHours),
       });
 
       const channels = getTextChannels(interaction);
 
-      const { deleted, failedChannels } = await handleDeleteMessages({
-        channels,
-        target: target,
-        lookBack: lookBack ?? DEFAULT_LOOK_BACK_MS,
-      });
+      const { deleted, failedChannels, deletedMessages } =
+        await handleDeleteMessages({
+          channels,
+          target: target,
+          lookBack: lookBack ?? DEFAULT_LOOK_BACK_MS,
+        });
 
       const shouldDMUser =
         interaction.options.getBoolean(RepelOptions.DM_USER) ?? true;
@@ -560,7 +455,7 @@ export const repelCommand = createSlashCommand({
         target,
         reason,
         duration: timeout,
-        deleteCount: deleted,
+        deletedMessages,
         failedChannels,
         dm: {
           sent: dmSent,
@@ -573,6 +468,9 @@ export const repelCommand = createSlashCommand({
       });
     } catch (error) {
       logger.error('Error executing repel command:', error);
+      await interaction.editReply({
+        content: 'Something went wrong while executing the repel command.',
+      });
     }
   },
 });
