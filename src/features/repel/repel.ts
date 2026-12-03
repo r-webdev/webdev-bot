@@ -28,6 +28,7 @@ import {
   buildCommandEmbed,
   buildDeletedMessagesEmbed,
   buildFailedChannelsEmbed,
+  buildResultEmbed,
 } from './embeds.js';
 import {
   checkCanRepel,
@@ -253,13 +254,8 @@ const logRepelAction = async ({
       channelInfo,
       commandString: buildCommandString(interaction),
     }),
-    buildDeletedMessagesEmbed(deletedMessages, {
-      target,
-      member,
-      reason,
-      duration,
-      dmSent: dm.sent,
-    }),
+    buildResultEmbed({ target, member, reason, duration, dmSent: dm.sent }),
+    buildDeletedMessagesEmbed(deletedMessages),
     ...(failedChannelsEmbed !== null ? [failedChannelsEmbed] : []),
   ];
 

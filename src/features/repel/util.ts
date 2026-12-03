@@ -6,8 +6,8 @@ export const DEFAULT_LOOK_BACK_MS = 10 * MINUTE;
 export const DEFAULT_TIMEOUT_DURATION_MS = 1 * HOUR;
 
 export const MAX_LOGGED_MESSAGES = 5;
-export const MAX_LOGGED_LINE_CONTENT = 150;
-export const FIELD_VALUE_LIMIT = 1024;
+export const MAX_LOGGED_LINE_CONTENT = 300;
+export const EMBED_DESCRIPTION_LIMIT = 4096;
 
 export type DeletedMessageSnapshot = {
   channelId: string;
@@ -135,5 +135,5 @@ export const buildDeletedMessagesDescription = (
     );
   }
 
-  return clampText(lines.join('\n'), FIELD_VALUE_LIMIT);
+  return clampText(lines.join('\n'), EMBED_DESCRIPTION_LIMIT);
 };

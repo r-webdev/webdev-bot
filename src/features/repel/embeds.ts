@@ -41,16 +41,13 @@ export const buildFailedChannelsEmbed = (
     .setColor(Colors.Red)
     .setTimestamp();
 
-export const buildDeletedMessagesEmbed = (
-  deletedMessages: DeletedMessageSnapshot[],
-  context: {
-    target: User | GuildMember;
-    member: GuildMember;
-    reason: string;
-    duration?: number;
-    dmSent: boolean;
-  }
-): EmbedBuilder => {
+export const buildResultEmbed = (context: {
+  target: User | GuildMember;
+  member: GuildMember;
+  reason: string;
+  duration?: number;
+  dmSent: boolean;
+}): EmbedBuilder => {
   const footerParts = [
     context.duration
       ? `Timeout: ${timeToString(context.duration)}`
@@ -77,13 +74,16 @@ export const buildDeletedMessagesEmbed = (
         name: 'Reason',
         value: context.reason,
         inline: true,
-      },
-      {
-        name: 'Deleted Messages',
-        value: buildDeletedMessagesDescription(deletedMessages),
-        inline: false,
       }
     )
-    .setColor(Colors.Red)
+    .setColor(Colors.Orange)
     .setFooter({ text: footerParts.join(' • ') });
 };
+
+export const buildDeletedMessagesEmbed = (
+  deletedMessages: DeletedMessageSnapshot[]
+): EmbedBuilder =>
+  new EmbedBuilder()
+    .setTitle('Deleted Messages')
+    .setDescription(buildDeletedMessagesDescription(deletedMessages))
+    .setColor(Colors.Red);
