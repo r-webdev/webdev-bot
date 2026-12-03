@@ -54,6 +54,27 @@ export const createBanCommandButtons = ({
   id: string;
   actions: BanCommandActions;
 }): BanCommandButtons => {
+  const buildButtons = (
+    targetId: string,
+    disabled = false
+  ): ActionRowBuilder<MessageActionRowComponentBuilder> => {
+    const row = new ActionRowBuilder<MessageActionRowComponentBuilder>();
+    for (const [key, action] of Object.entries(actions)) {
+      row.addComponents(
+        new ButtonBuilder()
+          .setCustomId(customId(id, key, targetId))
+          .setLabel(action.label)
+          .setStyle(
+            action.command === 'softban'
+              ? ButtonStyle.Secondary
+              : ButtonStyle.Danger
+          )
+          .setDisabled(disabled)
+      );
+    }
+    return row;
+  };
+
   const handler: ButtonSubmitInteraction = {
     commandName: id,
     handler: async (interaction) => {
@@ -75,8 +96,13 @@ export const createBanCommandButtons = ({
         return;
       }
 
+      // Disable the buttons now that a moderator has acted on this repel.
+      await interaction.update({
+        components: [buildButtons(targetId, true)],
+      });
+
       const command = buildBanCommand(targetId, action);
-      await interaction.reply({
+      await interaction.followUp({
         content: `# Copy and run this ban command:\n${codeBlock(command)}`,
         flags: MessageFlags.Ephemeral,
       });
@@ -86,21 +112,6 @@ export const createBanCommandButtons = ({
   registerButtonSubmitInteraction(handler);
 
   return {
-    buildButtons: (targetId: string) => {
-      const row = new ActionRowBuilder<MessageActionRowComponentBuilder>();
-      for (const [key, action] of Object.entries(actions)) {
-        row.addComponents(
-          new ButtonBuilder()
-            .setCustomId(customId(id, key, targetId))
-            .setLabel(action.label)
-            .setStyle(
-              action.command === 'softban'
-                ? ButtonStyle.Secondary
-                : ButtonStyle.Danger
-            )
-        );
-      }
-      return row;
-    },
+    buildButtons: (targetId: string) => buildButtons(targetId),
   };
 };
