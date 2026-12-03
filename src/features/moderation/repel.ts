@@ -1,5 +1,7 @@
 import {
   ApplicationCommandOptionType,
+  bold,
+  channelMention,
   ChannelType,
   type ChatInputCommandInteraction,
   Colors,
@@ -12,8 +14,11 @@ import {
   type Role,
   type TextChannel,
   TextDisplayBuilder,
+  time,
+  TimestampStyles,
   type User,
 } from 'discord.js';
+import { clampText } from '@/util/text.js';
 import { isUserInServer } from '@/util/member.js';
 import { createSlashCommand } from '../../common/commands/create-commands.js';
 import { HOUR, MINUTE, timeToString } from '../../constants/time.js';
@@ -29,6 +34,18 @@ const logger = createLogger('moderation');
 
 const DEFAULT_LOOK_BACK_MS = 10 * MINUTE;
 const DEFAULT_TIMEOUT_DURATION_MS = 1 * HOUR;
+
+const MAX_LOGGED_MESSAGES = 5;
+const MAX_LOGGED_LINE_CONTENT = 300;
+const EMBED_DESCRIPTION_LIMIT = 4096;
+
+type DeletedMessageSnapshot = {
+  channelId: string;
+  authorTag: string;
+  content: string;
+  createdTimestamp: number;
+  attachmentCount: number;
+};
 
 const isUserTimedOut = (target: GuildMember) => {
   return target.communicationDisabledUntilTimestamp
@@ -205,6 +222,7 @@ const handleDeleteMessages = async ({
 }) => {
   let deleted = 0;
   const failedChannels: string[] = [];
+  const deletedMessages: DeletedMessageSnapshot[] = [];
 
   // Collect all target messages from all channels and find the latest timestamp
   const channelMessages: Array<{
@@ -237,7 +255,7 @@ const handleDeleteMessages = async ({
 
   // If no messages found from the target user, return early
   if (latestMessageTimestamp === 0) {
-    return { deleted: 0, failedChannels: [] };
+    return { deleted: 0, failedChannels: [], deletedMessages: [] };
   }
 
   // Delete messages within the lookback window from the latest message
@@ -245,10 +263,18 @@ const handleDeleteMessages = async ({
     channelMessages.map(async ({ channel, targetMessages }) => {
       try {
         const messagesToDelete: string[] = [];
+        const snapshots: DeletedMessageSnapshot[] = [];
 
         for (const [id, message] of targetMessages) {
           if (latestMessageTimestamp - message.createdTimestamp < lookBack) {
             messagesToDelete.push(id);
+            snapshots.push({
+              channelId: message.channelId,
+              authorTag: message.author.tag,
+              content: message.content,
+              createdTimestamp: message.createdTimestamp,
+              attachmentCount: message.attachments.size,
+            });
           }
         }
 
@@ -257,6 +283,7 @@ const handleDeleteMessages = async ({
         }
         await channel.bulkDelete(messagesToDelete, true);
         deleted += messagesToDelete.length;
+        deletedMessages.push(...snapshots);
       } catch (error) {
         logger.error(
           `Error deleting messages in channel ${channel.name}:`,
@@ -272,7 +299,44 @@ const handleDeleteMessages = async ({
       `Failed to delete messages in ${failedChannels.length} channel(s).`
     );
   }
-  return { deleted, failedChannels };
+  return { deleted, failedChannels, deletedMessages };
+};
+
+const buildDeletedMessagesEmbed = (
+  deletedMessages: DeletedMessageSnapshot[]
+): EmbedBuilder => {
+  const sorted = [...deletedMessages].sort(
+    (first, second) => first.createdTimestamp - second.createdTimestamp
+  );
+  const latest = sorted.slice(-MAX_LOGGED_MESSAGES);
+
+  const lines = latest.map((message) => {
+    const timestamp = time(
+      Math.floor(message.createdTimestamp / 1000),
+      TimestampStyles.ShortTime
+    );
+    const singleLineContent = message.content.replace(/\s*\n\s*/g, ' ');
+    const body = singleLineContent
+      ? clampText(singleLineContent, MAX_LOGGED_LINE_CONTENT)
+      : '(no text content)';
+    const attachmentNote =
+      message.attachmentCount > 0
+        ? ` [${message.attachmentCount} attachment${message.attachmentCount === 1 ? '' : 's'}]`
+        : '';
+    return `${timestamp} ${channelMention(message.channelId)} ${bold(message.authorTag)}: ${body}${attachmentNote}`;
+  });
+
+  if (deletedMessages.length > latest.length) {
+    lines.push(
+      `Showing latest ${latest.length} of ${deletedMessages.length} deleted messages.`
+    );
+  }
+
+  return new EmbedBuilder()
+    .setTitle('Deleted Messages')
+    .setDescription(clampText(lines.join('\n'), EMBED_DESCRIPTION_LIMIT))
+    .setColor(Colors.Red)
+    .setTimestamp();
 };
 
 const logRepelAction = async ({
@@ -281,6 +345,7 @@ const logRepelAction = async ({
   target,
   duration,
   deleteCount,
+  deletedMessages,
   reason,
   failedChannels,
   dm,
@@ -291,6 +356,7 @@ const logRepelAction = async ({
   reason: string;
   duration?: number;
   deleteCount: number;
+  deletedMessages: DeletedMessageSnapshot[];
   failedChannels: string[];
   dm: {
     sent: boolean;
@@ -375,10 +441,17 @@ const logRepelAction = async ({
   const mentionText = modMessage
     ? `${config.roleIds.moderators.map((id) => `<@&${id}>`).join(' ')} - ${modMessage}`
     : undefined;
-  const embed =
-    failedChannelsEmbed !== null
-      ? [commandEmbed, resultEmbed, failedChannelsEmbed]
-      : [commandEmbed, resultEmbed];
+  const deletedMessagesEmbed =
+    deletedMessages.length > 0
+      ? buildDeletedMessagesEmbed(deletedMessages)
+      : null;
+
+  const embed = [
+    commandEmbed,
+    resultEmbed,
+    ...(deletedMessagesEmbed !== null ? [deletedMessagesEmbed] : []),
+    ...(failedChannelsEmbed !== null ? [failedChannelsEmbed] : []),
+  ];
 
   await logToChannel({
     channel: SERVER_CHANNELS.repelLogs,
@@ -536,11 +609,12 @@ export const repelCommand = createSlashCommand({
 
       const channels = getTextChannels(interaction);
 
-      const { deleted, failedChannels } = await handleDeleteMessages({
-        channels,
-        target: target,
-        lookBack: lookBack ?? DEFAULT_LOOK_BACK_MS,
-      });
+      const { deleted, failedChannels, deletedMessages } =
+        await handleDeleteMessages({
+          channels,
+          target: target,
+          lookBack: lookBack ?? DEFAULT_LOOK_BACK_MS,
+        });
 
       const shouldDMUser =
         interaction.options.getBoolean(RepelOptions.DM_USER) ?? true;
@@ -561,6 +635,7 @@ export const repelCommand = createSlashCommand({
         reason,
         duration: timeout,
         deleteCount: deleted,
+        deletedMessages,
         failedChannels,
         dm: {
           sent: dmSent,
@@ -573,6 +648,9 @@ export const repelCommand = createSlashCommand({
       });
     } catch (error) {
       logger.error('Error executing repel command:', error);
+      await interaction.editReply({
+        content: 'Something went wrong while executing the repel command.',
+      });
     }
   },
 });
