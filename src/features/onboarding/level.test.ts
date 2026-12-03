@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { Level, LevelEvent } from './constants.js';
+import { isLevel, Level, LevelEvent } from './constants.js';
 import { nextLevel } from './level.js';
+
+void describe('isLevel', () => {
+  void it('accepts every defined level', () => {
+    for (const level of Object.values(Level)) {
+      assert.equal(isLevel(level), true);
+    }
+  });
+
+  void it('rejects values outside 0-3', () => {
+    assert.equal(isLevel(-1), false);
+    assert.equal(isLevel(4), false);
+    assert.equal(isLevel(1.5), false);
+  });
+});
 
 void describe('nextLevel', () => {
   void describe('agree', () => {

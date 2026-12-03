@@ -4,18 +4,21 @@ import { addRoleToUser } from '@/util/add-role-to-user.js';
 import type { Level } from './constants.js';
 
 const getLevelRoleIds = (): string[] => {
-  const roleIds = [
+  const configured = [
     config.onboarding.roleIds.level0,
     config.onboarding.roleIds.level1,
     config.onboarding.roleIds.level2,
     config.onboarding.roleIds.level3,
   ];
-  if (roleIds.some((roleId) => !roleId)) {
+  const roleIds = configured.filter((roleId): roleId is string => {
+    return Boolean(roleId);
+  });
+  if (roleIds.length !== configured.length) {
     throw new Error(
       'Onboarding level roles are not fully configured (ONBOARDING_LEVEL_0_ROLE_ID … ONBOARDING_LEVEL_3_ROLE_ID)'
     );
   }
-  return roleIds as string[];
+  return roleIds;
 };
 
 export const applyLevelRoles = async (

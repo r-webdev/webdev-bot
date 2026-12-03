@@ -71,3 +71,21 @@ logger.info(
 logger.info(
   `🔑 Token: ${config.discord.token ? '***configured***' : '❌ missing'}`
 );
+
+if (config.onboarding.enabled) {
+  const missingRoleVars = (
+    [
+      'ONBOARDING_LEVEL_0_ROLE_ID',
+      'ONBOARDING_LEVEL_1_ROLE_ID',
+      'ONBOARDING_LEVEL_2_ROLE_ID',
+      'ONBOARDING_LEVEL_3_ROLE_ID',
+    ] as const
+  ).filter((envVar) => !process.env[envVar]);
+  if (missingRoleVars.length > 0) {
+    logger.warn(
+      `⚠️ ONBOARDING_ENABLED is 'true' but ${missingRoleVars.join(', ')} ${
+        missingRoleVars.length === 1 ? 'is' : 'are'
+      } not set — onboarding will fail to apply level roles`
+    );
+  }
+}

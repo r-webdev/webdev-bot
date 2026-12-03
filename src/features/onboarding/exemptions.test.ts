@@ -5,11 +5,12 @@ import { isExemptFromDormancy, isExemptFromLevels } from './exemptions.js';
 
 const asUser = (bot: boolean): User => ({ bot }) as User;
 
-const asMember = (bot: boolean, heldRoleIds: string[] = []): GuildMember =>
-  ({
+const asMember = (bot: boolean, heldRoleIds: string[] = []): GuildMember => {
+  return {
     user: { bot },
     roles: { cache: new Map(heldRoleIds.map((roleId) => [roleId, {}])) },
-  }) as unknown as GuildMember;
+  } as unknown as GuildMember;
+};
 
 void describe('isExemptFromLevels', () => {
   void it('is true for bots', () => {

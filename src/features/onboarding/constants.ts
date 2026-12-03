@@ -6,6 +6,10 @@ export const Level = {
 } as const;
 export type Level = (typeof Level)[keyof typeof Level];
 
+export const isLevel = (value: number): value is Level => {
+  return (Object.values(Level) as number[]).includes(value);
+};
+
 export const LevelEvent = {
   Agree: 'agree',
   ActivityRequirementMet: 'activity-requirement-met',

@@ -28,7 +28,7 @@ Build the shared base for onboarding: stored member progress, level roles, confi
 4. **Reusable constants.** `Level` and `LevelEvent` are `as const` objects in `constants.ts` (no enums, per AGENTS.md).
 5. **Errors throw.** Handlers throw wrapped errors; the event loader (`load-events.ts`) catches and logs them. One exception: stamping `leftAt` uses `updateMany`, because an untracked member leaving is a no-op, not a failure.
 6. **Migration via `pnpm migrate:dev`** — no hand-written SQL.
-7. **Join listener applies the upserted row's level** (deviation from the plan text, which says apply 0 unconditionally): a new joiner's row is created at level 0, so they get exactly level 0; a member with an existing row (rejoin before item 8 lands) is not stripped of roles.
+7. **Join listener applies the existing row's level** (deviation from the plan text, which says apply 0 unconditionally): a new joiner's row is created at level 0, so they get exactly level 0; a member with an existing row (rejoin before item 8 lands) is not stripped of roles. Roles are applied before the row is written, and `leftAt` is cleared on rejoin.
 
 ## 4. Data model
 
@@ -90,7 +90,7 @@ onboarding: {
 | `ONBOARDING_ENABLED`                                        | `config.onboarding.enabled`                    | Both member listeners (feature flag; `'true'` only). |
 | `ONBOARDING_LEVEL_0_ROLE_ID` … `ONBOARDING_LEVEL_3_ROLE_ID` | `config.onboarding.roleIds.level0` … `.level3` | `applyLevelRoles`.                                   |
 
-All values are optional so the bot still starts with the flag off. `.env*` files are not touched (AGENTS.md); the new vars are documented here and in `src/env.ts` only.
+All values are optional so the bot still starts with the flag off. `.env*` files are not touched (AGENTS.md); the new vars are documented here and in `src/env.ts` only. When `ONBOARDING_ENABLED` is `'true'` but any level role var is missing, `src/env.ts` logs a startup warning naming the missing vars; runtime behavior is unchanged (`applyLevelRoles` still throws, section 7.4).
 
 ## 6. Files
 
@@ -104,6 +104,7 @@ src/features/onboarding/constants.ts          NEW      Level + LevelEvent as con
 src/features/onboarding/level.ts              NEW      nextLevel()
 src/features/onboarding/level.test.ts         NEW
 src/features/onboarding/roles.ts              NEW      applyLevelRoles()
+src/features/onboarding/roles.test.ts         NEW
 src/features/onboarding/exemptions.ts         NEW      exemption rules
 src/features/onboarding/exemptions.test.ts    NEW
 src/features/onboarding/member-events.ts      NEW      GuildMemberAdd + GuildMemberRemove
@@ -125,6 +126,10 @@ export const Level = {
   HighlyActive: 3,
 } as const;
 export type Level = (typeof Level)[keyof typeof Level];
+
+export const isLevel = (value: number): value is Level => {
+  return (Object.values(Level) as number[]).includes(value);
+};
 
 export const LevelEvent = {
   Agree: 'agree',
@@ -175,7 +180,7 @@ Never touches channel permission overwrites.
 
 Both listeners return immediately unless `config.onboarding.enabled`, and both skip members for whom `isExemptFromLevels(member.user)` is true.
 
-- `GuildMemberAdd`: `prisma.memberProgress.upsert({ where: { userId }, update: {}, create: { userId, level: Level.NewJoiner } })`, then `applyLevelRoles(member, row.level as Level)`.
+- `GuildMemberAdd`: `findUnique({ where: { userId } })`, apply `applyLevelRoles(member, target)` where `target` is the existing row's level when `isLevel(row.level)` holds, else `Level.NewJoiner`; only then `upsert({ where: { userId }, update: { leftAt: null }, create: { userId, level: Level.NewJoiner } })`. Roles are applied before the row is persisted so a role failure leaves no divergent progress row; `leftAt` is cleared on rejoin (see section 4).
 - `GuildMemberRemove`: `prisma.memberProgress.updateMany({ where: { userId }, data: { leftAt: new Date() } })`.
 
 Register both in `src/common/events/index.ts`.
@@ -184,8 +189,9 @@ Register both in `src/common/events/index.ts`.
 
 Colocated `*.test.ts` files using `node:test` + `node:assert/strict`. Discord objects are mocked as plain objects cast to their types (style of `src/features/tags/prune-tags.test.ts`).
 
-- `level.test.ts`: every changing transition in the table above; representative no-change cases (e.g. `ActivityRequirementMet` at level 0 stays 0 — no skipping); `ForcedReset` from each level; repeating an event that no longer applies is a no-op.
+- `level.test.ts`: every changing transition in the table above; representative no-change cases (e.g. `ActivityRequirementMet` at level 0 stays 0 — no skipping); `ForcedReset` from each level; repeating an event that no longer applies is a no-op; `isLevel` accepts exactly the defined levels 0–3.
 - `exemptions.test.ts`: a bot user is exempt from levels, a human is not; a bot member and a member holding a moderator role are exempt from dormancy, a plain member is not.
+- `roles.test.ts`: sets the required env vars before importing `env.js` (which exits the process on missing vars), so the test is independent of `.env*` files. Covers adding exactly the roles for levels 0..target, removing only held roles above the target, idempotent re-application of the same level, and the throws for incomplete config, a role missing from the guild, and a failed removal.
 
 ## 9. Verification
 
