@@ -29,8 +29,7 @@ export const buildCommandEmbed = ({
     .setDescription(
       `Used \`repel\` command in ${channelInfo}.\n${commandString}`
     )
-    .setColor(Colors.Green)
-    .setTimestamp();
+    .setColor(Colors.Green);
 
 export const buildFailedChannelsEmbed = (
   failedChannels: string[]
@@ -86,4 +85,5 @@ export const buildDeletedMessagesEmbed = (
   new EmbedBuilder()
     .setTitle('Deleted Messages')
     .setDescription(buildDeletedMessagesDescription(deletedMessages))
-    .setColor(Colors.Red);
+    .setColor(Colors.Red)
+    .setTimestamp();
