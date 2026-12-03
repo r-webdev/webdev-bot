@@ -45,6 +45,7 @@ export const buildResultEmbed = (context: {
   member: GuildMember;
   reason: string;
   duration?: number;
+  shouldSendDm: boolean;
   dmSent: boolean;
 }): EmbedBuilder => {
   const footerParts = [
