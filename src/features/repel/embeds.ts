@@ -53,8 +53,8 @@ export const buildResultEmbed = (context: {
       ? `Timeout: ${timeToString(context.duration)}`
       : 'No timeout',
   ];
-  if (context.dmSent) {
-    footerParts.push('DM sent');
+  if (context.shouldSendDm) {
+    footerParts.push(context.dmSent ? 'DM sent' : 'DM sent error');
   }
 
   return new EmbedBuilder()
