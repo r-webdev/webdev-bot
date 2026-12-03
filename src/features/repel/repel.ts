@@ -141,16 +141,16 @@ const handleDeleteMessages = async ({
   channels: TextChannel[];
   lookBack: number;
 }) => {
+  const now = Date.now();
   let deleted = 0;
   const failedChannels: string[] = [];
   const deletedMessages: DeletedMessageSnapshot[] = [];
 
-  // Collect all target messages from all channels and find the latest timestamp
+  // Collect the target's messages from each channel
   const channelMessages: Array<{
     channel: TextChannel;
     targetMessages: Map<string, Message>;
   }> = [];
-  let latestMessageTimestamp = 0;
 
   for (const channel of channels) {
     const targetMessages = new Map<string, Message>();
@@ -162,10 +162,6 @@ const handleDeleteMessages = async ({
         message.deletable
       ) {
         targetMessages.set(id, message);
-        latestMessageTimestamp = Math.max(
-          latestMessageTimestamp,
-          message.createdTimestamp
-        );
       }
     }
 
@@ -174,11 +170,11 @@ const handleDeleteMessages = async ({
     }
   }
 
-  if (latestMessageTimestamp === 0) {
+  if (channelMessages.length === 0) {
     return { deleted: 0, failedChannels: [], deletedMessages: [] };
   }
 
-  // Delete messages within the lookback window from the latest message
+  // Delete messages sent within the lookback window before the command was run
   await Promise.allSettled(
     channelMessages.map(async ({ channel, targetMessages }) => {
       try {
@@ -186,13 +182,7 @@ const handleDeleteMessages = async ({
         const snapshots: DeletedMessageSnapshot[] = [];
 
         for (const [id, message] of targetMessages) {
-          if (
-            isWithinLookback(
-              latestMessageTimestamp,
-              message.createdTimestamp,
-              lookBack
-            )
-          ) {
+          if (isWithinLookback(now, message.createdTimestamp, lookBack)) {
             messagesToDelete.push(id);
             snapshots.push({
               channelId: message.channelId,

@@ -41,31 +41,28 @@ void describe('repel/util', () => {
   });
 
   void describe('isWithinLookback', () => {
-    const latest = 1_000_000;
+    const now = 1_000_000;
 
     void it('includes a message inside the window', () => {
-      assert.equal(
-        isWithinLookback(latest, latest - 5 * MINUTE, 10 * MINUTE),
-        true
-      );
+      assert.equal(isWithinLookback(now, now - 5 * MINUTE, 10 * MINUTE), true);
     });
 
     void it('excludes a message exactly at the window edge', () => {
       assert.equal(
-        isWithinLookback(latest, latest - 10 * MINUTE, 10 * MINUTE),
+        isWithinLookback(now, now - 10 * MINUTE, 10 * MINUTE),
         false
       );
     });
 
-    void it('excludes a message older than the window', () => {
+    void it('excludes a stale message even when it is the most recent one', () => {
       assert.equal(
-        isWithinLookback(latest, latest - 20 * MINUTE, 10 * MINUTE),
+        isWithinLookback(now, now - 20 * MINUTE, 10 * MINUTE),
         false
       );
     });
 
-    void it('includes the latest message itself', () => {
-      assert.equal(isWithinLookback(latest, latest, 10 * MINUTE), true);
+    void it('includes a message sent at the reference time', () => {
+      assert.equal(isWithinLookback(now, now, 10 * MINUTE), true);
     });
   });
 

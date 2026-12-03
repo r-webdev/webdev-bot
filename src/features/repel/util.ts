@@ -25,10 +25,10 @@ export const resolveTimeoutDuration = (timeoutHours: number | null): number =>
   timeoutHours !== null ? timeoutHours * HOUR : DEFAULT_TIMEOUT_DURATION_MS;
 
 export const isWithinLookback = (
-  latestTimestamp: number,
+  referenceTimestamp: number,
   createdTimestamp: number,
   lookBack: number
-): boolean => latestTimestamp - createdTimestamp < lookBack;
+): boolean => referenceTimestamp - createdTimestamp < lookBack;
 
 export const isTimedOut = (
   communicationDisabledUntilTimestamp: number | null,
