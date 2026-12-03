@@ -8,7 +8,6 @@ import {
   type GuildMember,
   type Message,
   MessageFlags,
-  PermissionFlagsBits,
   roleMention,
   type TextChannel,
   TextDisplayBuilder,
@@ -254,7 +253,14 @@ const logRepelAction = async ({
       channelInfo,
       commandString: buildCommandString(interaction),
     }),
-    buildResultEmbed({ target, member, reason, duration, shouldSendDm: dm.shouldSend, dmSent: dm.sent }),
+    buildResultEmbed({
+      target,
+      member,
+      reason,
+      duration,
+      shouldSendDm: dm.shouldSend,
+      dmSent: dm.sent,
+    }),
     buildDeletedMessagesEmbed(deletedMessages),
     ...(failedChannelsEmbed !== null ? [failedChannelsEmbed] : []),
   ];
@@ -380,7 +386,7 @@ export const repelCommand = createSlashCommand({
 
     const commandUser = interaction.member as GuildMember;
 
-    const canRepel = checkCanRepel({commandUser, repelRole});
+    const canRepel = checkCanRepel({ commandUser, repelRole });
     if (!canRepel.ok) {
       await interaction.editReply({ content: `❌ ${canRepel.message}` });
       return;

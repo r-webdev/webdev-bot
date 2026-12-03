@@ -1,4 +1,9 @@
-import { channelMention } from 'discord.js';
+import {
+  channelMention,
+  type GuildMember,
+  PermissionFlagsBits,
+  type Role,
+} from 'discord.js';
 import { HOUR, MINUTE } from '@/constants/time.js';
 import { clampText } from '@/util/text.js';
 
@@ -39,13 +44,16 @@ export const isTimedOut = (
     : false;
 
 export const checkCanRepel = ({
-  hasModeratePermission,
-  hasRepelRole,
+  commandUser,
+  repelRole,
 }: {
-  hasModeratePermission: boolean;
-  hasRepelRole: boolean;
+  commandUser: GuildMember;
+  repelRole: Role;
 }): PermissionCheck => {
-  if (!hasModeratePermission && !hasRepelRole) {
+  const hasPermission =
+    commandUser.permissions.has(PermissionFlagsBits.ModerateMembers) ||
+    commandUser.roles.cache.has(repelRole.id);
+  if (!hasPermission) {
     return {
       ok: false,
       message: 'You do not have permission to use this command.',

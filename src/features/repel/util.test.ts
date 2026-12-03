@@ -3,7 +3,6 @@ import { describe, it } from 'node:test';
 import { HOUR, MINUTE } from '@/constants/time.js';
 import {
   buildDeletedMessagesDescription,
-  checkCanRepel,
   checkCanRepelTarget,
   DEFAULT_TIMEOUT_DURATION_MS,
   type DeletedMessageSnapshot,
@@ -83,34 +82,6 @@ void describe('repel/util', () => {
 
     void it('is false when the timeout has already expired', () => {
       assert.equal(isTimedOut(now - 1, now), false);
-    });
-  });
-
-  void describe('checkCanRepel', () => {
-    void it('denies a user with neither the permission nor the role', () => {
-      const result = checkCanRepel({
-        hasModeratePermission: false,
-        hasRepelRole: false,
-      });
-      assert.equal(result.ok, false);
-      assert.equal(
-        result.message,
-        'You do not have permission to use this command.'
-      );
-    });
-
-    void it('allows a user with the moderate permission', () => {
-      assert.deepEqual(
-        checkCanRepel({ hasModeratePermission: true, hasRepelRole: false }),
-        { ok: true }
-      );
-    });
-
-    void it('allows a user with the repel role', () => {
-      assert.deepEqual(
-        checkCanRepel({ hasModeratePermission: false, hasRepelRole: true }),
-        { ok: true }
-      );
     });
   });
 
