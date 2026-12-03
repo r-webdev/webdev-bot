@@ -17,6 +17,7 @@ import {
   time,
   TimestampStyles,
   type User,
+  userMention,
 } from 'discord.js';
 import { clampText } from '@/util/text.js';
 import { isUserInServer } from '@/util/member.js';
@@ -303,7 +304,8 @@ const handleDeleteMessages = async ({
 };
 
 const buildDeletedMessagesEmbed = (
-  deletedMessages: DeletedMessageSnapshot[]
+  deletedMessages: DeletedMessageSnapshot[],
+  context: { target: User | GuildMember; member: GuildMember }
 ): EmbedBuilder => {
   const sorted = [...deletedMessages].sort(
     (first, second) => first.createdTimestamp - second.createdTimestamp
@@ -333,8 +335,20 @@ const buildDeletedMessagesEmbed = (
   }
 
   return new EmbedBuilder()
-    .setTitle('Deleted Messages')
+    .setTitle('Repel - Deleted Messages')
     .setDescription(clampText(lines.join('\n'), EMBED_DESCRIPTION_LIMIT))
+    .addFields(
+      {
+        name: 'Repelled User',
+        value: userMention(context.target.id),
+        inline: true,
+      },
+      {
+        name: 'Repelled By',
+        value: userMention(context.member.id),
+        inline: true,
+      }
+    )
     .setColor(Colors.Red)
     .setTimestamp();
 };
@@ -441,15 +455,9 @@ const logRepelAction = async ({
   const mentionText = modMessage
     ? `${config.roleIds.moderators.map((id) => `<@&${id}>`).join(' ')} - ${modMessage}`
     : undefined;
-  const deletedMessagesEmbed =
-    deletedMessages.length > 0
-      ? buildDeletedMessagesEmbed(deletedMessages)
-      : null;
-
   const embed = [
     commandEmbed,
     resultEmbed,
-    ...(deletedMessagesEmbed !== null ? [deletedMessagesEmbed] : []),
     ...(failedChannelsEmbed !== null ? [failedChannelsEmbed] : []),
   ];
 
@@ -464,6 +472,16 @@ const logRepelAction = async ({
       },
     },
   });
+
+  if (deletedMessages.length > 0) {
+    await logToChannel({
+      channel: SERVER_CHANNELS.spamDetection,
+      content: {
+        type: 'embed',
+        embed: buildDeletedMessagesEmbed(deletedMessages, { target, member }),
+      },
+    });
+  }
 };
 
 const RepelOptions = {
