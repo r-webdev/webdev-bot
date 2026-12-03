@@ -1,5 +1,9 @@
 import { guildCreateEvent } from '@/features/guild-create/index.js';
 import { hasVarEvent } from '@/features/has-var/index.js';
+import {
+  guildMemberAddEvent,
+  guildMemberRemoveEvent,
+} from '@/features/onboarding/member-events.js';
 import { interactionCreateEvent } from '@/features/interaction-create/index.js';
 import { readyEvent } from '@/features/ready/index.js';
 import type { DiscordEvent } from './types.js';
@@ -12,6 +16,8 @@ import { quoteEvent } from '@/features/quote/index.js';
 export const events: DiscordEvent[] = [
   readyEvent,
   guildCreateEvent,
+  guildMemberAddEvent,
+  guildMemberRemoveEvent,
   hasVarEvent,
   interactionCreateEvent,
   spamDetection,

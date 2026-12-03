@@ -78,3 +78,17 @@ model AdventOfCode {
   @@id([year, day])
   @@map("advent_of_code")
 }
+
+// Onboarding progress of one member. Roles are not stored here; Discord is
+// the source of truth for roles, this row is the bot's record.
+model MemberProgress {
+  userId          String    @id
+  level           Int       @default(0)
+  lastActivityAt  DateTime?
+  lastEvaluatedAt DateTime?
+  dormant         Boolean   @default(false)
+  leftAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@map("member_progress")
+}

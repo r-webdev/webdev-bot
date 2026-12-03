@@ -51,8 +51,13 @@ export const config = {
     archiveCategory: requireEnv('ARCHIVE_CATEGORY_ID'),
   },
   onboarding: {
-    channelId: optionalEnv('ONBOARDING_CHANNEL_ID'),
-    roleId: optionalEnv('ONBOARDING_ROLE_ID'),
+    enabled: optionalEnv('ONBOARDING_ENABLED') === 'true',
+    roleIds: {
+      level0: optionalEnv('ONBOARDING_LEVEL_0_ROLE_ID'),
+      level1: optionalEnv('ONBOARDING_LEVEL_1_ROLE_ID'),
+      level2: optionalEnv('ONBOARDING_LEVEL_2_ROLE_ID'),
+      level3: optionalEnv('ONBOARDING_LEVEL_3_ROLE_ID'),
+    },
   },
   databaseUrl: requireEnv('DATABASE_URL'),
 };
