@@ -3,7 +3,8 @@ import {
   ButtonBuilder,
   ButtonStyle,
   codeBlock,
-  type GuildMember,
+  type ButtonInteraction,
+  GuildMember,
   type MessageActionRowComponentBuilder,
   MessageFlags,
   PermissionFlagsBits,
@@ -29,12 +30,17 @@ export type BanCommandButtons = {
   ) => ActionRowBuilder<MessageActionRowComponentBuilder>;
 };
 
-const canUseBanCommandButtons = (member: GuildMember): boolean => {
-  if (member.permissions.has(PermissionFlagsBits.ModerateMembers)) {
+const canUseBanCommandButtons = (interaction: ButtonInteraction): boolean => {
+  if (interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) {
     return true;
   }
+  // An uncached member arrives as a raw API object, which has no role cache
+  // for isModerator to inspect.
+  if (!(interaction.member instanceof GuildMember)) {
+    return false;
+  }
   try {
-    return isModerator(member);
+    return isModerator(interaction.member);
   } catch {
     return false;
   }
@@ -64,8 +70,7 @@ export const createBanCommandButtons = ({
   const handler: ButtonSubmitInteraction = {
     commandName: id,
     handler: async (interaction) => {
-      const member = interaction.member as GuildMember | null;
-      if (!member || !canUseBanCommandButtons(member)) {
+      if (!canUseBanCommandButtons(interaction)) {
         await interaction.reply({
           content: 'Only moderators can use these buttons.',
           flags: MessageFlags.Ephemeral,
