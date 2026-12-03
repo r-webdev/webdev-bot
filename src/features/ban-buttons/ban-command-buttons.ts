@@ -112,6 +112,6 @@ export const createBanCommandButtons = ({
   registerButtonSubmitInteraction(handler);
 
   return {
-    buildButtons: (targetId: string) => buildButtons(targetId),
+    buildButtons,
   };
 };
