@@ -1,4 +1,4 @@
-import { bold, channelMention, time, TimestampStyles } from 'discord.js';
+import { channelMention } from 'discord.js';
 import { HOUR, MINUTE } from '@/constants/time.js';
 import { clampText } from '@/util/text.js';
 
@@ -6,12 +6,11 @@ export const DEFAULT_LOOK_BACK_MS = 10 * MINUTE;
 export const DEFAULT_TIMEOUT_DURATION_MS = 1 * HOUR;
 
 export const MAX_LOGGED_MESSAGES = 5;
-export const MAX_LOGGED_LINE_CONTENT = 300;
-export const EMBED_DESCRIPTION_LIMIT = 4096;
+export const MAX_LOGGED_LINE_CONTENT = 150;
+export const FIELD_VALUE_LIMIT = 1024;
 
 export type DeletedMessageSnapshot = {
   channelId: string;
-  authorTag: string;
   content: string;
   createdTimestamp: number;
   attachmentCount: number;
@@ -109,20 +108,20 @@ export const formatAttachmentNote = (count: number): string =>
 export const formatDeletedMessageLine = (
   message: DeletedMessageSnapshot
 ): string => {
-  const timestamp = time(
-    Math.floor(message.createdTimestamp / 1000),
-    TimestampStyles.ShortTime
-  );
   const singleLineContent = message.content.replace(/\s*\n\s*/g, ' ');
   const body = singleLineContent
     ? clampText(singleLineContent, MAX_LOGGED_LINE_CONTENT)
     : '(no text content)';
-  return `${timestamp} ${channelMention(message.channelId)} ${bold(message.authorTag)}: ${body}${formatAttachmentNote(message.attachmentCount)}`;
+  return `${channelMention(message.channelId)}: ${body}${formatAttachmentNote(message.attachmentCount)}`;
 };
 
 export const buildDeletedMessagesDescription = (
   deletedMessages: DeletedMessageSnapshot[]
 ): string => {
+  if (deletedMessages.length === 0) {
+    return 'No messages deleted.';
+  }
+
   const sorted = [...deletedMessages].sort(
     (first, second) => first.createdTimestamp - second.createdTimestamp
   );
@@ -136,5 +135,5 @@ export const buildDeletedMessagesDescription = (
     );
   }
 
-  return clampText(lines.join('\n'), EMBED_DESCRIPTION_LIMIT);
+  return clampText(lines.join('\n'), FIELD_VALUE_LIMIT);
 };

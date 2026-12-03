@@ -7,7 +7,6 @@ import {
   userMention,
 } from 'discord.js';
 import { timeToString } from '@/constants/time.js';
-import { isUserInServer } from '@/util/member.js';
 import {
   buildDeletedMessagesDescription,
   type DeletedMessageSnapshot,
@@ -33,54 +32,6 @@ export const buildCommandEmbed = ({
     .setColor(Colors.Green)
     .setTimestamp();
 
-export const buildResultEmbed = ({
-  member,
-  target,
-  reason,
-  deleteCount,
-  duration,
-  dm,
-}: {
-  member: GuildMember;
-  target: User | GuildMember;
-  reason: string;
-  deleteCount: number;
-  duration?: number;
-  dm: { sent: boolean; shouldSend: boolean };
-}): EmbedBuilder => {
-  const targetUser = isUserInServer(target) ? target.user : target;
-  const targetAuthor = {
-    name: `${targetUser.tag} | Repel | ${targetUser.username}`,
-    iconURL: targetUser.displayAvatarURL(),
-  };
-
-  const embed = new EmbedBuilder()
-    .setAuthor(targetAuthor)
-    .addFields(
-      { name: 'Target', value: userMention(target.id), inline: true },
-      { name: 'Moderator', value: userMention(member.id), inline: true },
-      { name: 'Reason', value: reason, inline: true },
-      { name: 'Deleted Messages', value: deleteCount.toString(), inline: true },
-      {
-        name: 'Timeout Duration',
-        value: duration ? timeToString(duration) : 'No Timeout',
-        inline: true,
-      }
-    )
-    .setColor(Colors.Orange)
-    .setTimestamp();
-
-  if (dm.shouldSend) {
-    embed.addFields({
-      name: 'DM Sent',
-      value: dm.sent ? 'Yes' : 'No',
-      inline: true,
-    });
-  }
-
-  return embed;
-};
-
 export const buildFailedChannelsEmbed = (
   failedChannels: string[]
 ): EmbedBuilder =>
@@ -92,11 +43,25 @@ export const buildFailedChannelsEmbed = (
 
 export const buildDeletedMessagesEmbed = (
   deletedMessages: DeletedMessageSnapshot[],
-  context: { target: User | GuildMember; member: GuildMember }
-): EmbedBuilder =>
-  new EmbedBuilder()
-    .setTitle('Repel - Deleted Messages')
-    .setDescription(buildDeletedMessagesDescription(deletedMessages))
+  context: {
+    target: User | GuildMember;
+    member: GuildMember;
+    reason: string;
+    duration?: number;
+    dmSent: boolean;
+  }
+): EmbedBuilder => {
+  const footerParts = [
+    context.duration
+      ? `Timeout: ${timeToString(context.duration)}`
+      : 'No timeout',
+  ];
+  if (context.dmSent) {
+    footerParts.push('DM sent');
+  }
+
+  return new EmbedBuilder()
+    .setTitle('Repel')
     .addFields(
       {
         name: 'Repelled User',
@@ -107,7 +72,18 @@ export const buildDeletedMessagesEmbed = (
         name: 'Repelled By',
         value: userMention(context.member.id),
         inline: true,
+      },
+      {
+        name: 'Reason',
+        value: context.reason,
+        inline: true,
+      },
+      {
+        name: 'Deleted Messages',
+        value: buildDeletedMessagesDescription(deletedMessages),
+        inline: false,
       }
     )
     .setColor(Colors.Red)
-    .setTimestamp();
+    .setFooter({ text: footerParts.join(' • ') });
+};

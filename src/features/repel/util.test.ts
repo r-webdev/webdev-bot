@@ -19,7 +19,6 @@ const snapshot = (
   overrides: Partial<DeletedMessageSnapshot> = {}
 ): DeletedMessageSnapshot => ({
   channelId: '100',
-  authorTag: 'spammer',
   content: 'hello',
   createdTimestamp: 1_700_000_000_000,
   attachmentCount: 0,
@@ -185,12 +184,11 @@ void describe('repel/util', () => {
   });
 
   void describe('formatDeletedMessageLine', () => {
-    void it('renders channel mention, bold author and content', () => {
+    void it('renders channel mention and content', () => {
       const line = formatDeletedMessageLine(
-        snapshot({ channelId: '42', authorTag: 'bad#1', content: 'spam' })
+        snapshot({ channelId: '42', content: 'spam' })
       );
       assert.equal(line.includes('<#42>'), true);
-      assert.equal(line.includes('**bad#1**'), true);
       assert.equal(line.endsWith(': spam'), true);
     });
 
@@ -224,6 +222,10 @@ void describe('repel/util', () => {
   });
 
   void describe('buildDeletedMessagesDescription', () => {
+    void it('shows a placeholder when nothing was deleted', () => {
+      assert.equal(buildDeletedMessagesDescription([]), 'No messages deleted.');
+    });
+
     void it('lists every message when at or under the cap', () => {
       const messages = [
         snapshot({ content: 'first', createdTimestamp: 1 }),

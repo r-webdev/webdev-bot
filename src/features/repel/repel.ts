@@ -28,7 +28,6 @@ import {
   buildCommandEmbed,
   buildDeletedMessagesEmbed,
   buildFailedChannelsEmbed,
-  buildResultEmbed,
 } from './embeds.js';
 import {
   checkCanRepel,
@@ -197,7 +196,6 @@ const handleDeleteMessages = async ({
             messagesToDelete.push(id);
             snapshots.push({
               channelId: message.channelId,
-              authorTag: message.author.tag,
               content: message.content,
               createdTimestamp: message.createdTimestamp,
               attachmentCount: message.attachments.size,
@@ -234,7 +232,6 @@ const logRepelAction = async ({
   member,
   target,
   duration,
-  deleteCount,
   deletedMessages,
   reason,
   failedChannels,
@@ -245,7 +242,6 @@ const logRepelAction = async ({
   target: User | GuildMember;
   reason: string;
   duration?: number;
-  deleteCount: number;
   deletedMessages: DeletedMessageSnapshot[];
   failedChannels: string[];
   dm: {
@@ -267,7 +263,13 @@ const logRepelAction = async ({
       channelInfo,
       commandString: buildCommandString(interaction),
     }),
-    buildResultEmbed({ member, target, reason, deleteCount, duration, dm }),
+    buildDeletedMessagesEmbed(deletedMessages, {
+      target,
+      member,
+      reason,
+      duration,
+      dmSent: dm.sent,
+    }),
     ...(failedChannelsEmbed !== null ? [failedChannelsEmbed] : []),
   ];
 
@@ -288,16 +290,6 @@ const logRepelAction = async ({
       },
     },
   });
-
-  if (deletedMessages.length > 0) {
-    await logToChannel({
-      channel: SERVER_CHANNELS.spamDetection,
-      content: {
-        type: 'embed',
-        embed: buildDeletedMessagesEmbed(deletedMessages, { target, member }),
-      },
-    });
-  }
 };
 
 const RepelOptions = {
@@ -476,7 +468,6 @@ export const repelCommand = createSlashCommand({
         target,
         reason,
         duration: timeout,
-        deleteCount: deleted,
         deletedMessages,
         failedChannels,
         dm: {
