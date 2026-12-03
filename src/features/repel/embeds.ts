@@ -48,13 +48,10 @@ export const buildResultEmbed = ({
   duration?: number;
   dm: { sent: boolean; shouldSend: boolean };
 }): EmbedBuilder => {
+  const targetUser = isUserInServer(target) ? target.user : target;
   const targetAuthor = {
-    name: isUserInServer(target)
-      ? `${target.user.tag} | Repel | ${target.user.username}`
-      : `${target.tag} | Repel | ${target.username}`,
-    iconURL: isUserInServer(target)
-      ? target.user.displayAvatarURL()
-      : target.displayAvatarURL(),
+    name: `${targetUser.tag} | Repel | ${targetUser.username}`,
+    iconURL: targetUser.displayAvatarURL(),
   };
 
   const embed = new EmbedBuilder()
