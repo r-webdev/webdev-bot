@@ -1,13 +1,11 @@
 import {
   ActionRowBuilder,
   ButtonBuilder,
+  ButtonInteraction,
   ButtonStyle,
   codeBlock,
-  type ButtonInteraction,
-  GuildMember,
   type MessageActionRowComponentBuilder,
   MessageFlags,
-  PermissionFlagsBits,
 } from 'discord.js';
 import {
   type ButtonSubmitInteraction,
@@ -15,6 +13,7 @@ import {
 } from '@/common/interactions/button-interaction.js';
 import { customId, parseCustomId } from '@/util/custom-id.js';
 import { isModerator } from '@/util/permissions.js';
+import { getCommandUser } from '@/util/member.js';
 
 export type BanCommandAction = {
   label: string;
@@ -31,19 +30,7 @@ export type BanCommandButtons = {
 };
 
 const canUseBanCommandButtons = (interaction: ButtonInteraction): boolean => {
-  if (interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) {
-    return true;
-  }
-  // An uncached member arrives as a raw API object, which has no role cache
-  // for isModerator to inspect.
-  if (!(interaction.member instanceof GuildMember)) {
-    return false;
-  }
-  try {
-    return isModerator(interaction.member);
-  } catch {
-    return false;
-  }
+  return isModerator(getCommandUser(interaction));
 };
 
 const buildBanCommand = (
