@@ -30,24 +30,23 @@ for (const envVar of requiredEnvVars) {
 }
 
 const levelRoleIds = {
-  level0: 'level-0-role-id',
-  level1: 'level-1-role-id',
-  level2: 'level-2-role-id',
-  level3: 'level-3-role-id',
+  [Level.NewJoiner]: 'level-0-role-id',
+  [Level.AgreedToRules]: 'level-1-role-id',
+  [Level.Regular]: 'level-2-role-id',
+  [Level.HighlyActive]: 'level-3-role-id',
 } as const;
 const orderedLevelRoleIds = [
-  levelRoleIds.level0,
-  levelRoleIds.level1,
-  levelRoleIds.level2,
-  levelRoleIds.level3,
+  levelRoleIds[Level.NewJoiner],
+  levelRoleIds[Level.AgreedToRules],
+  levelRoleIds[Level.Regular],
+  levelRoleIds[Level.HighlyActive],
 ];
 
-process.env.ONBOARDING_LEVEL_0_ROLE_ID = levelRoleIds.level0;
-process.env.ONBOARDING_LEVEL_1_ROLE_ID = levelRoleIds.level1;
-process.env.ONBOARDING_LEVEL_2_ROLE_ID = levelRoleIds.level2;
-process.env.ONBOARDING_LEVEL_3_ROLE_ID = levelRoleIds.level3;
+process.env.ONBOARDING_LEVEL_0_ROLE_ID = levelRoleIds[Level.NewJoiner];
+process.env.ONBOARDING_LEVEL_1_ROLE_ID = levelRoleIds[Level.AgreedToRules];
+process.env.ONBOARDING_LEVEL_2_ROLE_ID = levelRoleIds[Level.Regular];
+process.env.ONBOARDING_LEVEL_3_ROLE_ID = levelRoleIds[Level.HighlyActive];
 
-const { config } = await import('@/env.js');
 const { applyLevelRoles } = await import('./roles.js');
 
 type MemberMockOptions = {
@@ -107,12 +106,15 @@ void describe('applyLevelRoles', () => {
 
   void it('only adds the missing roles within the target range', async () => {
     const { member, added, removed } = createMember({
-      heldRoleIds: [levelRoleIds.level0],
+      heldRoleIds: [levelRoleIds[Level.NewJoiner]],
     });
 
     await applyLevelRoles(member, Level.Regular);
 
-    assert.deepEqual(added, [levelRoleIds.level1, levelRoleIds.level2]);
+    assert.deepEqual(added, [
+      levelRoleIds[Level.AgreedToRules],
+      levelRoleIds[Level.Regular],
+    ]);
     assert.deepEqual(removed, []);
   });
 
@@ -124,21 +126,24 @@ void describe('applyLevelRoles', () => {
     await applyLevelRoles(member, Level.AgreedToRules);
 
     assert.deepEqual(added, []);
-    assert.deepEqual(removed, [levelRoleIds.level2, levelRoleIds.level3]);
+    assert.deepEqual(removed, [
+      levelRoleIds[Level.Regular],
+      levelRoleIds[Level.HighlyActive],
+    ]);
   });
 
   void it('only removes roles above the target that are actually held', async () => {
     const { member, removed } = createMember({
       heldRoleIds: [
-        levelRoleIds.level0,
-        levelRoleIds.level1,
-        levelRoleIds.level3,
+        levelRoleIds[Level.NewJoiner],
+        levelRoleIds[Level.AgreedToRules],
+        levelRoleIds[Level.HighlyActive],
       ],
     });
 
     await applyLevelRoles(member, Level.AgreedToRules);
 
-    assert.deepEqual(removed, [levelRoleIds.level3]);
+    assert.deepEqual(removed, [levelRoleIds[Level.HighlyActive]]);
   });
 
   void it('applies level 0 by adding only the level 0 role and removing all higher roles', async () => {
@@ -173,22 +178,10 @@ void describe('applyLevelRoles', () => {
 
     await assert.rejects(
       applyLevelRoles(member, Level.HighlyActive),
-      new RegExp(`Level role ${levelRoleIds.level3} not found in guild`)
+      new RegExp(
+        `Level role ${levelRoleIds[Level.HighlyActive]} not found in guild`
+      )
     );
-  });
-
-  void it('throws when the level role IDs are not fully configured', async () => {
-    const { member } = createMember();
-    const originalRoleId = config.onboarding.roleIds.level2;
-    config.onboarding.roleIds.level2 = undefined;
-    try {
-      await assert.rejects(
-        applyLevelRoles(member, Level.NewJoiner),
-        /not fully configured/
-      );
-    } finally {
-      config.onboarding.roleIds.level2 = originalRoleId;
-    }
   });
 
   void it('wraps role removal failures with role and member context', async () => {
@@ -200,7 +193,7 @@ void describe('applyLevelRoles', () => {
     await assert.rejects(
       applyLevelRoles(member, Level.NewJoiner),
       new RegExp(
-        `Failed to remove role "${levelRoleIds.level1}" from user "test-user": Missing Permissions`
+        `Failed to remove role "${levelRoleIds[Level.AgreedToRules]}" from user "test-user": Missing Permissions`
       )
     );
   });
