@@ -7,7 +7,11 @@ export const Level = {
 export type Level = (typeof Level)[keyof typeof Level];
 
 export const isLevel = (value: number): value is Level => {
-  return (Object.values(Level) as number[]).includes(value);
+  return (
+    Number.isInteger(value) &&
+    value >= Level.NewJoiner &&
+    value <= Level.HighlyActive
+  );
 };
 
 export const LevelEvent = {
