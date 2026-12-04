@@ -1,15 +1,10 @@
 import type { GuildMember, User } from 'discord.js';
+import { isModerator } from '@/util/permissions.js';
 
 export const isExemptFromLevels = (user: User): boolean => {
   return user.bot;
 };
 
-export const isExemptFromDormancy = (
-  member: GuildMember,
-  moderatorRoleIds: string[]
-): boolean => {
-  return (
-    member.user.bot ||
-    moderatorRoleIds.some((roleId) => member.roles.cache.has(roleId))
-  );
+export const isExemptFromDormancy = (member: GuildMember): boolean => {
+  return member.user.bot || isModerator(member);
 };
