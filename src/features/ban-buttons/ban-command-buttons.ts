@@ -3,7 +3,6 @@ import {
   ButtonBuilder,
   ButtonInteraction,
   ButtonStyle,
-  codeBlock,
   type MessageActionRowComponentBuilder,
   MessageFlags,
 } from 'discord.js';
