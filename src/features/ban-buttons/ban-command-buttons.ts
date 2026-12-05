@@ -3,7 +3,6 @@ import {
   ButtonBuilder,
   ButtonInteraction,
   ButtonStyle,
-  codeBlock,
   type MessageActionRowComponentBuilder,
   MessageFlags,
 } from 'discord.js';
@@ -102,8 +101,9 @@ export const createBanCommandButtons = ({
       });
 
       const command = buildBanCommand(targetId, action);
+
       await interaction.followUp({
-        content: `# Copy and run this ban command:\n${codeBlock(command)}`,
+        content: command,
         flags: MessageFlags.Ephemeral,
       });
     },
