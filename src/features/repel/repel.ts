@@ -90,7 +90,11 @@ const getTargetFromInteraction = async (
     return targetFromOption;
   }
   try {
-    target = await interaction.guild.members.fetch(targetFromOption.id);
+    // Bypass the member cache so the timeout check sees the current timeout state.
+    target = await interaction.guild.members.fetch({
+      user: targetFromOption.id,
+      force: true,
+    });
   } catch (error) {
     logger.error('Error fetching target as guild member:', error);
     target = targetFromOption;
@@ -294,6 +298,33 @@ const RepelOptions = {
   DM_USER: 'dm_user',
 } as const;
 
+// Target IDs with a repel currently in progress. Assumes a single bot process.
+const repelsInProgress = new Set<string>();
+
+// Rejects a repel while another repel on the same target is still running.
+// The check and add must stay synchronous (no await between them) so two
+// concurrent repels cannot both acquire the lock.
+const withRepelTargetLock =
+  (
+    execute: (interaction: ChatInputCommandInteraction) => Promise<void>
+  ): ((interaction: ChatInputCommandInteraction) => Promise<void>) =>
+  async (interaction) => {
+    const targetId = interaction.options.getUser(RepelOptions.TARGET, true).id;
+    if (repelsInProgress.has(targetId)) {
+      await interaction.reply({
+        content: `${userMention(targetId)} is already being repelled by another moderator.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    repelsInProgress.add(targetId);
+    try {
+      await execute(interaction);
+    } finally {
+      repelsInProgress.delete(targetId);
+    }
+  };
+
 export const repelCommand = createSlashCommand({
   data: {
     name: 'repel',
@@ -360,7 +391,7 @@ export const repelCommand = createSlashCommand({
       },
     ],
   },
-  execute: async (interaction) => {
+  execute: withRepelTargetLock(async (interaction) => {
     if (!interaction.inGuild() || !interaction.guild) {
       await interaction.reply({
         content: 'This command can only be used in a server.',
@@ -484,5 +515,5 @@ export const repelCommand = createSlashCommand({
         content: 'Something went wrong while executing the repel command.',
       });
     }
-  },
+  }),
 });
