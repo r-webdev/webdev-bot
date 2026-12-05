@@ -102,8 +102,14 @@ export const createBanCommandButtons = ({
       });
 
       const command = buildBanCommand(targetId, action);
+      // Code block copies cleanly on desktop.
       await interaction.followUp({
         content: `# Copy and run this ban command:\n${codeBlock(command)}`,
+        flags: MessageFlags.Ephemeral,
+      });
+      // Plain text copies cleanly on mobile (long-press > Copy Text).
+      await interaction.followUp({
+        content: command,
         flags: MessageFlags.Ephemeral,
       });
     },
