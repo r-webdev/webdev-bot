@@ -101,7 +101,7 @@ export const createBanCommandButtons = ({
       });
 
       const command = buildBanCommand(targetId, action);
-      
+
       await interaction.followUp({
         content: command,
         flags: MessageFlags.Ephemeral,
