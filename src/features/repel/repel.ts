@@ -12,6 +12,7 @@ import {
   type TextChannel,
   TextDisplayBuilder,
   type User,
+  userMention,
 } from 'discord.js';
 import { isUserInServer } from '@/util/member.js';
 import { createSlashCommand } from '../../common/commands/create-commands.js';
@@ -413,6 +414,17 @@ export const repelCommand = createSlashCommand({
       : { ok: true };
     if (!canRepelTarget.ok) {
       await interaction.editReply({ content: `❌ ${canRepelTarget.message}` });
+      return;
+    }
+
+    // Skip repels on users who are already timed out, which avoids duplicate repel logs and ban buttons.
+    if (
+      isUserInServer(target) &&
+      isTimedOut(target.communicationDisabledUntilTimestamp, Date.now())
+    ) {
+      await interaction.editReply({
+        content: `${userMention(target.id)} is already timed out, thank you for your help! See repel log for a possibly earlier repel.`,
+      });
       return;
     }
 
