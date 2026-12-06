@@ -1,7 +1,7 @@
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { config } from '@/env.js';
 import { getCommandUser } from '@/util/member.js';
-import { isModerator } from '@/util/permissions.js';
+import { isStaff } from '@/util/permissions.js';
 import {
   HONORABLE_MENTION_EMOJI,
   LOOKBACK_N,
@@ -218,9 +218,9 @@ export const digestHandler = async (
     return;
   }
 
-  if (!isModerator(getCommandUser(interaction))) {
+  if (!isStaff(getCommandUser(interaction))) {
     await interaction.reply({
-      content: 'Only moderators can run the showcase digest.',
+      content: 'Only server staff can run the showcase digest.',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -261,9 +261,9 @@ export const digestResultsHandler = async (
     return;
   }
 
-  if (!isModerator(getCommandUser(interaction))) {
+  if (!isStaff(getCommandUser(interaction))) {
     await interaction.reply({
-      content: 'Only moderators can run the showcase digest results.',
+      content: 'Only server staff can run the showcase digest results.',
       flags: MessageFlags.Ephemeral,
     });
     return;

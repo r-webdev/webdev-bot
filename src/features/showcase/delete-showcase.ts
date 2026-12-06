@@ -9,10 +9,11 @@ import type { ButtonSubmitInteraction } from '@/common/interactions/button-inter
 import type { ModalSubmitInteraction } from '@/common/interactions/modal-interaction.js';
 import { logToChannel } from '@/util/channel-logging.js';
 import { customId, parseCustomId } from '@/util/custom-id.js';
-import { isUserInServer, isUserModerator } from '@/util/member.js';
+import { isUserInServer } from '@/util/member.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { buildDeleteShowcaseModal, parseShowcaseMessage } from './util.js';
 import { createLogger } from '@/util/logger.js';
+import { canEditShowcase, isStaff } from '@/util/permissions.js';
 
 const logger = createLogger('showcase');
 
@@ -68,10 +69,7 @@ export const deleteShowcase: ButtonSubmitInteraction = {
       return;
     }
 
-    if (
-      interactionUser.id !== ownerId &&
-      !isUserModerator(interaction.member, interaction)
-    ) {
+    if (!canEditShowcase(interaction, ownerId)) {
       await interaction.reply({
         content: '❌ You do not have permission to delete this showcase.',
         flags: MessageFlags.Ephemeral,
@@ -101,10 +99,7 @@ export const deleteShowcase: ButtonSubmitInteraction = {
         return;
       }
 
-      if (
-        interactionUser.id !== ownerId &&
-        isUserModerator(interaction.member, interaction)
-      ) {
+      if (interactionUser.id !== ownerId && isStaff(interaction.member)) {
         const modal = buildDeleteShowcaseModal({
           id: customId('delete_showcase_modal', forumPost.id),
         });
@@ -146,7 +141,7 @@ export const deleteShowcaseModal: ModalSubmitInteraction = {
       return;
     }
 
-    if (!isUserModerator(interaction.member, interaction)) {
+    if (!isStaff(interaction.member)) {
       await interaction.reply({
         content: '❌ You do not have permission to delete this showcase.',
         flags: MessageFlags.Ephemeral,
