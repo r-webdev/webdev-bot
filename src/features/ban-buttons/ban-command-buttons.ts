@@ -11,7 +11,7 @@ import {
   registerButtonSubmitInteraction,
 } from '@/common/interactions/button-interaction.js';
 import { customId, parseCustomId } from '@/util/custom-id.js';
-import { isModerator } from '@/util/permissions.js';
+import { isStaff } from '@/util/permissions.js';
 import { getCommandUser } from '@/util/member.js';
 
 export type BanCommandAction = {
@@ -29,7 +29,7 @@ export type BanCommandButtons = {
 };
 
 const canUseBanCommandButtons = (interaction: ButtonInteraction): boolean => {
-  return isModerator(getCommandUser(interaction));
+  return isStaff(getCommandUser(interaction));
 };
 
 const buildBanCommand = (

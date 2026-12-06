@@ -12,7 +12,7 @@ import {
 } from '@/common/interactions/modal-interaction.js';
 import { customId, parseCustomId } from '@/util/custom-id.js';
 import { toDiscordDiff } from '@/util/discord-diff.js';
-import { isUserInServer, isUserModerator } from '@/util/member.js';
+import { isUserInServer } from '@/util/member.js';
 import { clampText, wrapInDiffBlock } from '@/util/text.js';
 import type { ShowcaseEditChange } from './types.js';
 import {
@@ -24,13 +24,13 @@ import {
 } from './util.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { createLogger } from '@/util/logger.js';
+import { canEditShowcase } from '@/util/permissions.js';
 
 const logger = createLogger('showcase');
 
 export const editShowcaseInteraction: ButtonSubmitInteraction = {
   commandName: 'edit_showcase',
   handler: async (interaction) => {
-    const interactionUser = interaction.user;
     const [, ownerId] = parseCustomId(interaction.customId);
 
     if (!interaction.member || !isUserInServer(interaction.member)) {
@@ -41,10 +41,7 @@ export const editShowcaseInteraction: ButtonSubmitInteraction = {
       return;
     }
 
-    if (
-      interactionUser.id !== ownerId &&
-      !isUserModerator(interaction.member, interaction)
-    ) {
+    if (!canEditShowcase(interaction, ownerId)) {
       await interaction.reply({
         content: '❌ You do not have permission to edit this showcase.',
         flags: MessageFlags.Ephemeral,
@@ -114,8 +111,7 @@ export const editShowcaseInteraction: ButtonSubmitInteraction = {
 const modalHandler: ModalSubmitInteraction = {
   commandName: 'edit_showcase_modal',
   handler: async (interaction) => {
-    const interactionUser = interaction.user;
-    const [, ownerId] = parseCustomId(interaction.customId);
+    const [, authorId] = parseCustomId(interaction.customId);
 
     if (!interaction.member || !isUserInServer(interaction.member)) {
       await interaction.reply({
@@ -125,10 +121,7 @@ const modalHandler: ModalSubmitInteraction = {
       return;
     }
 
-    if (
-      interactionUser.id !== ownerId &&
-      !isUserModerator(interaction.member, interaction)
-    ) {
+    if (canEditShowcase(interaction, authorId)) {
       await interaction.reply({
         content: '❌ You do not have permission to edit this showcase.',
         flags: MessageFlags.Ephemeral,
@@ -176,7 +169,7 @@ const modalHandler: ModalSubmitInteraction = {
       }
 
       const prev = parseShowcaseMessage(message.content);
-      const effectiveAuthorId = prev.authorId || ownerId;
+      const effectiveAuthorId = prev.authorId || authorId;
       const prevTitle = forumPost.name;
       const prevLink = prev.link;
       const prevDescription = prev.description;
