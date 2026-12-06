@@ -10,6 +10,7 @@ import { leaveIfNotAllowedServer } from '@/util/server-guard.js';
 import { syncArchiveCategoryChannels } from '../archive-channels/util.js';
 import { UserBotMessagesService } from '@/services/user-bot-messages/user-bot-messages-service.js';
 import { createLogger } from '@/util/logger.js';
+import { checkRoles } from '@/util/check-roles.js';
 
 const logger = createLogger('ready');
 const guidesLogger = createLogger('guides');
@@ -41,6 +42,7 @@ export const readyEvent = createEvent(
     }
 
     resolveChannels(guild);
+    checkRoles(guild);
 
     if (config.fetchAndSyncMessages) {
       await fetchAndCachePublicChannelsMessages(guild, true);
