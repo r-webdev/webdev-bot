@@ -97,7 +97,10 @@ export const createBanCommandButtons = ({
 
       // Disable the buttons now that a moderator has acted on this repel.
       await interaction.update({
-        components: [buildButtons(targetId, true)],
+        components: [
+          ...interaction.message.components.slice(0, -1),
+          buildButtons(targetId, true),
+        ],
       });
 
       const command = buildBanCommand(targetId, action);
