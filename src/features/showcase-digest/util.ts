@@ -7,7 +7,11 @@ import {
   MessageReaction,
 } from 'discord.js';
 import { createLogger } from '@/util/logger.js';
-import { MAX_VOTABLE_POSTS, VOTE_EMOJIS } from './config.js';
+import {
+  MAX_VOTABLE_POSTS,
+  RESULTS_AFTER_DAYS,
+  VOTE_EMOJIS,
+} from './config.js';
 
 const logger = createLogger('showcase-digest');
 
@@ -91,6 +95,26 @@ export const filterPostsByCreationTime = (
     }
     return creationTime > now - DAY * lookbackN;
   });
+};
+
+const startOfUtcDay = (timestamp: number): number => {
+  const date = new Date(timestamp);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+};
+
+// Compares whole UTC days (00:00 to 00:00) instead of exact elapsed time, so a
+// digest posted at 16:00 on Friday already counts as 3 days old on Monday,
+// regardless of the minute the digest message was created.
+export const isWithinResultsWindow = (
+  digestCreatedTimestamp: number,
+  now: number
+): boolean => {
+  const daysElapsed = Math.round(
+    (startOfUtcDay(now) - startOfUtcDay(digestCreatedTimestamp)) / DAY
+  );
+  return (
+    daysElapsed >= RESULTS_AFTER_DAYS && daysElapsed < RESULTS_AFTER_DAYS + 1
+  );
 };
 
 const firstTextDisplayContent = (message: Message): string | undefined => {
