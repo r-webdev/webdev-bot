@@ -9,6 +9,7 @@ import {
   filterPostsByCreationTime,
   isDigestMessage,
   isResultsMessage,
+  isWithinResultsWindow,
   parseDigestPostIds,
   rankVoteResults,
   tallyDigestVotes,
@@ -344,6 +345,50 @@ void describe('showcase-digest/util', () => {
       const result = filterPostsByCreationTime(posts, 7);
 
       assert.deepEqual([...result.keys()], ['recent']);
+    });
+  });
+
+  void describe('isWithinResultsWindow', () => {
+    // Friday 2026-12-04 16:00:00.400 UTC: the scheduled digest run, whose
+    // message is stamped slightly after the 16:00:00 cron tick.
+    const fridayDigest = Date.UTC(2026, 11, 4, 16, 0, 0, 400);
+
+    void it('is due on the Monday three days later at the same hour', () => {
+      const monday = Date.UTC(2026, 11, 7, 16, 0, 0, 11);
+
+      assert.equal(isWithinResultsWindow(fridayDigest, monday), true);
+    });
+
+    void it('is due on the Monday regardless of the digest creation minute', () => {
+      const lateFridayDigest = Date.UTC(2026, 11, 4, 16, 0, 59, 999);
+      const earlyMonday = Date.UTC(2026, 11, 7, 16, 0, 0, 1);
+
+      assert.equal(isWithinResultsWindow(lateFridayDigest, earlyMonday), true);
+    });
+
+    void it('is not due on the same day the digest was posted', () => {
+      const fridayNight = Date.UTC(2026, 11, 4, 23, 59, 59, 999);
+
+      assert.equal(isWithinResultsWindow(fridayDigest, fridayNight), false);
+    });
+
+    void it('is not due two days after the digest', () => {
+      const sunday = Date.UTC(2026, 11, 6, 23, 59, 59, 999);
+
+      assert.equal(isWithinResultsWindow(fridayDigest, sunday), false);
+    });
+
+    void it('is not due four days after the digest', () => {
+      const tuesday = Date.UTC(2026, 11, 8, 0, 0, 0, 0);
+
+      assert.equal(isWithinResultsWindow(fridayDigest, tuesday), false);
+    });
+
+    void it('counts a digest posted just after midnight as that whole day', () => {
+      const justAfterMidnight = Date.UTC(2026, 11, 4, 0, 0, 0, 1);
+      const monday = Date.UTC(2026, 11, 7, 16, 0, 0, 0);
+
+      assert.equal(isWithinResultsWindow(justAfterMidnight, monday), true);
     });
   });
 });
