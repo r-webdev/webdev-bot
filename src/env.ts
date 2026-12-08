@@ -1,5 +1,6 @@
 // oxlint-disable id-length
 import '@/loadEnvFile.js';
+import { Level } from '@/features/onboarding/constants.js';
 import { createLogger } from '@/util/logger.js';
 
 const logger = createLogger('env');
@@ -17,6 +18,30 @@ function requireEnv(key: string): string {
   }
   return value;
 }
+
+function mapEnvVars(
+  envVars: Record<Level, string>,
+  read: (key: string) => string | undefined
+): Record<Level, string | undefined> {
+  return Object.fromEntries(
+    Object.entries(envVars).map(
+      ([level, envVar]): [string, string | undefined] => [level, read(envVar)]
+    )
+  ) as Record<Level, string | undefined>;
+}
+
+// Single source for the onboarding level role env vars, keyed by level:
+// config.onboarding.roleIds is built from this map, so the two cannot drift.
+// When onboarding is enabled the vars are required, so a missing one stops
+// startup via requireEnv.
+const onboardingLevelRoleEnvVars: Record<Level, string> = {
+  [Level.NewJoiner]: 'ONBOARDING_LEVEL_0_ROLE_ID',
+  [Level.AgreedToRules]: 'ONBOARDING_LEVEL_1_ROLE_ID',
+  [Level.Regular]: 'ONBOARDING_LEVEL_2_ROLE_ID',
+  [Level.HighlyActive]: 'ONBOARDING_LEVEL_3_ROLE_ID',
+};
+
+const onboardingEnabled = optionalEnv('ONBOARDING_ENABLED') === 'true';
 
 // Single source of truth for all configuration
 export const config = {
@@ -51,8 +76,11 @@ export const config = {
     archiveCategory: requireEnv('ARCHIVE_CATEGORY_ID'),
   },
   onboarding: {
-    channelId: optionalEnv('ONBOARDING_CHANNEL_ID'),
-    roleId: optionalEnv('ONBOARDING_ROLE_ID'),
+    enabled: onboardingEnabled,
+    roleIds: mapEnvVars(
+      onboardingLevelRoleEnvVars,
+      onboardingEnabled ? requireEnv : optionalEnv
+    ),
   },
   databaseUrl: requireEnv('DATABASE_URL'),
 };
