@@ -37,26 +37,34 @@ const { isExemptFromDormancy, isExemptFromLevels } =
   await import('./exemptions.js');
 
 const moderatorRoleId = 'mod-role-id';
-const moderatorRolePosition = 10;
 
 const asUser = (bot: boolean): User => ({ bot }) as User;
 
-const asMember = (bot: boolean, highestRolePosition: number): GuildMember => {
+type MemberOptions = {
+  bot?: boolean;
+  heldRoleIds?: string[];
+  hasModerateMembers?: boolean;
+  isOwner?: boolean;
+};
+
+const asMember = (options: MemberOptions = {}): GuildMember => {
+  const memberRoleCache = new Map(
+    (options.heldRoleIds ?? []).map((roleId) => [roleId, { id: roleId }])
+  );
   return {
-    user: { bot },
+    id: 'user-id',
+    user: { bot: options.bot ?? false },
     guild: {
+      ownerId: options.isOwner === true ? 'user-id' : 'owner-id',
       roles: {
-        cache: new Map([
-          [
-            moderatorRoleId,
-            { id: moderatorRoleId, position: moderatorRolePosition },
-          ],
-        ]),
+        cache: new Map([[moderatorRoleId, { id: moderatorRoleId }]]),
       },
     },
     roles: {
-      cache: new Map(),
-      highest: { position: highestRolePosition },
+      cache: memberRoleCache,
+    },
+    permissions: {
+      has: () => options.hasModerateMembers ?? false,
     },
   } as unknown as GuildMember;
 };
@@ -73,24 +81,33 @@ void describe('isExemptFromLevels', () => {
 
 void describe('isExemptFromDormancy', () => {
   void it('is true for bots even without moderator roles', () => {
-    assert.equal(isExemptFromDormancy(asMember(true, 1)), true);
+    assert.equal(isExemptFromDormancy(asMember({ bot: true })), true);
   });
 
-  void it('is true for moderators at or above the lowest moderator role', () => {
+  void it('is true for members holding a moderator role', () => {
     assert.equal(
-      isExemptFromDormancy(asMember(false, moderatorRolePosition)),
-      true
-    );
-    assert.equal(
-      isExemptFromDormancy(asMember(false, moderatorRolePosition + 5)),
+      isExemptFromDormancy(asMember({ heldRoleIds: [moderatorRoleId] })),
       true
     );
   });
 
-  void it('is false for plain members below the lowest moderator role', () => {
+  void it('is true for members with the ModerateMembers permission', () => {
     assert.equal(
-      isExemptFromDormancy(asMember(false, moderatorRolePosition - 1)),
+      isExemptFromDormancy(asMember({ hasModerateMembers: true })),
+      true
+    );
+  });
+
+  void it('is false for the server owner, who is not a moderator', () => {
+    assert.equal(
+      isExemptFromDormancy(
+        asMember({ heldRoleIds: [moderatorRoleId], isOwner: true })
+      ),
       false
     );
+  });
+
+  void it('is false for plain members without moderator roles or permissions', () => {
+    assert.equal(isExemptFromDormancy(asMember()), false);
   });
 });
