@@ -196,9 +196,16 @@ export const processShowcaseDigestResults = async (
     );
   }
 
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(
+      `-# ${roleMention(config.roleIds.digestRole)}`
+    )
+  );
+
   await digestChannel.send({
     flags: MessageFlags.IsComponentsV2,
     components: [container],
+    allowedMentions: { roles: [config.roleIds.digestRole] },
   });
 };
 
