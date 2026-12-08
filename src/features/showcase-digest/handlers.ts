@@ -7,11 +7,9 @@ import {
   LOOKBACK_N,
   MAX_VOTABLE_POSTS,
   REACT_EMOJI,
-  RESULTS_AFTER_DAYS,
   TOP_MEDAL_EMOJIS,
   VOTE_EMOJIS,
 } from './config.js';
-import { DAY } from '@/constants/time.js';
 import {
   ButtonInteraction,
   ChatInputCommandInteraction,
@@ -28,6 +26,7 @@ import {
   filterPostsByCreationTime,
   isDigestMessage,
   isResultsMessage,
+  isWithinResultsWindow,
   parseDigestPostIds,
   rankVoteResults,
   tallyDigestVotes,
@@ -130,11 +129,7 @@ export const processShowcaseDigestResults = async (
   }
 
   if (!options.force) {
-    const ageMs = Date.now() - digestMessage.createdTimestamp;
-    const isDue =
-      ageMs >= RESULTS_AFTER_DAYS * DAY &&
-      ageMs < (RESULTS_AFTER_DAYS + 1) * DAY;
-    if (!isDue) {
+    if (!isWithinResultsWindow(digestMessage.createdTimestamp, Date.now())) {
       logger.info(
         'Most recent showcase digest is not within the results window, skipping.'
       );
