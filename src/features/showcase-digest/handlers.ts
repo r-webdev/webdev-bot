@@ -287,14 +287,10 @@ export const syncShowcaseWinnerRole = async (
     previousWinnerPostIds
   );
   const role = await guild.roles.fetch(roleId);
-  role?.members.forEach((member) => previousHolderIds.add(member.id));
 
-  for (const userId of previousHolderIds) {
-    const member = await fetchMember(guild, userId);
-    if (member?.roles.cache.has(roleId)) {
-      await member.roles.remove(roleId, 'Showcase digest voting concluded');
-    }
-  }
+  role?.members.forEach((member) =>
+    member.roles.remove(roleId, 'Showcase digest voting concluded')
+  );
 
   const winnerIds = await fetchPostAuthorIds(guild, winnerPostIds);
   for (const userId of winnerIds) {
