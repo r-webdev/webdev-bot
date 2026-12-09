@@ -1,6 +1,7 @@
 import type { Channel, Message } from 'discord.js';
 import { MINUTE, SECOND } from '../../constants/time.js';
 import {
+  handleAppendedAttachmentsAction,
   handleBannedTagsAction,
   handleCrossPostingAction,
   handleDiscordInvitesAction,
@@ -123,3 +124,9 @@ export const rules: Rule[] = [
     action: handleHighFrequencyAction,
   },
 ];
+
+export const appendedAttachmentsRule: ContentBasedRule = {
+  type: 'contentBased',
+  isBrokenBy: (message) => message.attachments.size > 0,
+  action: handleAppendedAttachmentsAction,
+};

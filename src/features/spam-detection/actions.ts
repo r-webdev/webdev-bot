@@ -147,3 +147,9 @@ export const handleHighFrequencyAction = handleAction({
   deleteMessages: true,
   muteDuration: 12 * HOUR,
 });
+
+export const handleAppendedAttachmentsAction = handleAction({
+  reason: 'Attachments Added via Edit',
+  deleteMessages: true,
+  muteDuration: 1 * DAY,
+});
