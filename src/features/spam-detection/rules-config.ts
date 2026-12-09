@@ -1,7 +1,7 @@
-import type { Channel, Message } from 'discord.js';
+import type { Channel, Message, PartialMessage } from 'discord.js';
 import { MINUTE, SECOND } from '../../constants/time.js';
 import {
-  handleAppendedAttachmentsAction,
+  handleIllegalMessageEditAction,
   handleBannedTagsAction,
   handleCrossPostingAction,
   handleDiscordInvitesAction,
@@ -13,6 +13,7 @@ import {
   containsBannedTag,
   containsDiscordInvite,
   containsSpoilerHack,
+  hasAppendedAttachments,
   isCrossPost,
 } from './detectors.js';
 
@@ -51,9 +52,31 @@ export type FrequencyBasedRule = {
   type: 'frequencyBased';
 };
 
-export type Rule = ContentBasedRule | CrossChannelRule | FrequencyBasedRule;
+export type MessageEditRule = {
+  isBrokenBy: (
+    newMessage: Message,
+    oldMessage: Message | PartialMessage
+  ) => boolean;
+  action: (
+    messages: Message[],
+    rule: Rule,
+    logChannel?: Channel
+  ) => Promise<void>;
+  type: 'messageEdit';
+};
+
+export type Rule =
+  | ContentBasedRule
+  | CrossChannelRule
+  | FrequencyBasedRule
+  | MessageEditRule;
 
 export const rules: Rule[] = [
+  {
+    type: 'messageEdit',
+    isBrokenBy: hasAppendedAttachments,
+    action: handleIllegalMessageEditAction,
+  },
   {
     type: 'contentBased',
     isBrokenBy: containsBannedTag,
@@ -124,9 +147,3 @@ export const rules: Rule[] = [
     action: handleHighFrequencyAction,
   },
 ];
-
-export const appendedAttachmentsRule: ContentBasedRule = {
-  type: 'contentBased',
-  isBrokenBy: (message) => message.attachments.size > 0,
-  action: handleAppendedAttachmentsAction,
-};

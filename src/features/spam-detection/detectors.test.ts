@@ -16,14 +16,14 @@ void describe('spam-detection/detectors.ts', () => {
   void describe('hasAppendedAttachments', () => {
     void it('should detect a newly added attachment', () => {
       assert.strictEqual(
-        hasAppendedAttachments(makeMessage([]), makeMessage(['1'])),
+        hasAppendedAttachments(makeMessage(['1']), makeMessage([])),
         true
       );
     });
 
     void it('should detect an attachment added alongside existing ones', () => {
       assert.strictEqual(
-        hasAppendedAttachments(makeMessage(['1']), makeMessage(['1', '2'])),
+        hasAppendedAttachments(makeMessage(['1', '2']), makeMessage(['1'])),
         true
       );
     });
@@ -37,14 +37,14 @@ void describe('spam-detection/detectors.ts', () => {
 
     void it('should ignore removed attachments', () => {
       assert.strictEqual(
-        hasAppendedAttachments(makeMessage(['1', '2']), makeMessage(['1'])),
+        hasAppendedAttachments(makeMessage(['1']), makeMessage(['1', '2'])),
         false
       );
     });
 
     void it('should ignore partial old messages', () => {
       assert.strictEqual(
-        hasAppendedAttachments(makeMessage([], true), makeMessage(['1'])),
+        hasAppendedAttachments(makeMessage(['1']), makeMessage([], true)),
         false
       );
     });

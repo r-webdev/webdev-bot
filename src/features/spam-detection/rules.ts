@@ -1,4 +1,4 @@
-import type { Message } from 'discord.js';
+import type { Message, PartialMessage } from 'discord.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { cachedMessages } from '@/util/cache/recent-message-store.js';
 import { MAX_RULE_TIMEFRAME } from './constants.js';
@@ -7,12 +7,16 @@ import { rules } from './rules-config.js';
 
 type CheckRuleOptions = {
   newMessage: Message;
+  oldMessage?: Message | PartialMessage;
   rule: Rule;
   startTime: number;
   userMessages: Message[];
 };
 
-export async function checkRules(newMessage: Message): Promise<void> {
+export async function checkRules(
+  newMessage: Message,
+  oldMessage?: Message | PartialMessage
+): Promise<void> {
   const startTime = Date.now();
   const maxLookback = startTime - MAX_RULE_TIMEFRAME * 1.5;
   const userMessages = cachedMessages.getMessagesInTimeRange(
@@ -23,6 +27,7 @@ export async function checkRules(newMessage: Message): Promise<void> {
   for (const rule of rules) {
     const result = checkRule({
       newMessage,
+      oldMessage,
       rule,
       startTime,
       userMessages,
@@ -38,6 +43,7 @@ export async function checkRules(newMessage: Message): Promise<void> {
 
 export const checkRule = ({
   newMessage,
+  oldMessage,
   rule,
   startTime,
   userMessages,
@@ -88,6 +94,15 @@ export const checkRule = ({
       return {
         broken,
         messages: broken ? allViolatingMessages : [],
+      };
+    }
+    case 'messageEdit': {
+      const broken = oldMessage
+        ? rule.isBrokenBy(newMessage, oldMessage)
+        : false;
+      return {
+        broken,
+        messages: broken ? [newMessage] : [],
       };
     }
   }

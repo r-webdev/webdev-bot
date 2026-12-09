@@ -51,10 +51,11 @@ export const isCrossPost = (message: Message, oldMessage: Message) => {
 export const anyMessage = () => true;
 
 export const hasAppendedAttachments = (
-  oldMessage: Message | PartialMessage,
-  newMessage: Message
-): boolean =>
-  !oldMessage.partial &&
-  newMessage.attachments.some(
-    (attachment) => !oldMessage.attachments.has(attachment.id)
+  newMessage: Message,
+  oldMessage: Message | PartialMessage
+): boolean => {
+  return (
+    !oldMessage.partial &&
+    newMessage.attachments.size > oldMessage.attachments.size
   );
+};
