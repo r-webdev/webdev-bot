@@ -1,6 +1,7 @@
-import type { Channel, Message } from 'discord.js';
-import { MINUTE, SECOND } from '../../constants/time.js';
+import type { Channel, Message, PartialMessage } from 'discord.js';
+import { HOUR, MINUTE, SECOND } from '../../constants/time.js';
 import {
+  handleIllegalMessageEditAction,
   handleBannedTagsAction,
   handleCrossPostingAction,
   handleDiscordInvitesAction,
@@ -12,6 +13,7 @@ import {
   containsBannedTag,
   containsDiscordInvite,
   containsSpoilerHack,
+  hasAppendedAttachments,
   isCrossPost,
 } from './detectors.js';
 
@@ -50,9 +52,33 @@ export type FrequencyBasedRule = {
   type: 'frequencyBased';
 };
 
-export type Rule = ContentBasedRule | CrossChannelRule | FrequencyBasedRule;
+export type MessageEditRule = {
+  isBrokenBy: (
+    newMessage: Message,
+    oldMessage: Message | PartialMessage
+  ) => boolean;
+  action: (
+    messages: Message[],
+    rule: Rule,
+    logChannel?: Channel
+  ) => Promise<void>;
+  maxMessageAge: number;
+  type: 'messageEdit';
+};
+
+export type Rule =
+  | ContentBasedRule
+  | CrossChannelRule
+  | FrequencyBasedRule
+  | MessageEditRule;
 
 export const rules: Rule[] = [
+  {
+    type: 'messageEdit',
+    isBrokenBy: hasAppendedAttachments,
+    action: handleIllegalMessageEditAction,
+    maxMessageAge: 1 * HOUR,
+  },
   {
     type: 'contentBased',
     isBrokenBy: containsBannedTag,

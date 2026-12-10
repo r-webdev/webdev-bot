@@ -1,8 +1,9 @@
-import type { Message } from 'discord.js';
+import type { Message, PartialMessage } from 'discord.js';
 import { jaccardSimilarity } from '@/util/text.js';
 import { replaceSpoilerHack } from '@/util/text.js';
 import { stripCode } from '@/util/text.js';
-import { MESSAGE_SIMILARITY_THRESHOLD } from './constants.js';
+
+const MESSAGE_SIMILARITY_THRESHOLD = 0.8;
 
 export const containsLink = (message: Message): boolean => {
   const withoutCode = stripCode(message.content);
@@ -49,3 +50,15 @@ export const isCrossPost = (message: Message, oldMessage: Message) => {
 };
 
 export const anyMessage = () => true;
+
+export const hasAppendedAttachments = (
+  newMessage: Message,
+  oldMessage: Message | PartialMessage
+): boolean => {
+  return (
+    !oldMessage.partial &&
+    newMessage.attachments.some(
+      (attachment) => !oldMessage.attachments.has(attachment.id)
+    )
+  );
+};

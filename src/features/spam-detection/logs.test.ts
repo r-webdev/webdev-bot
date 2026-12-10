@@ -1,9 +1,13 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
-import type { Message } from 'discord.js';
+import { Collection, type Message } from 'discord.js';
 import { HOUR } from '../../constants/time.js';
 import { createLogTextContent, type LogFunctionOptions } from './logs.js';
-import type { ContentBasedRule, CrossChannelRule } from './rules-config.js';
+import type {
+  ContentBasedRule,
+  CrossChannelRule,
+  MessageEditRule,
+} from './rules-config.js';
 
 const options = {
   rule: {
@@ -56,6 +60,28 @@ const crossChannelOptions = {
   reason: 'Cross-posting',
 } satisfies LogFunctionOptions<CrossChannelRule>;
 
+const messageEditOptions = {
+  rule: {
+    type: 'messageEdit',
+    isBrokenBy: () => true,
+    maxMessageAge: 1 * HOUR,
+    action: async () => {},
+  },
+  messages: [
+    {
+      content: 'Edited message',
+      channelId: '123',
+      author: { id: '1' },
+      attachments: new Collection([
+        ['1', { name: 'first.png' }],
+        ['2', { name: 'second.png' }],
+      ]),
+    },
+  ] as unknown as Message[],
+  deletedMessagesCount: 1,
+  reason: 'Illegal Message Edit',
+} satisfies LogFunctionOptions<MessageEditRule>;
+
 void describe('spam-detection/logs -> createLogTextContent', () => {
   void it('should create log content for a content-based rule', () => {
     const logContent = createLogTextContent(options);
@@ -77,5 +103,15 @@ void describe('spam-detection/logs -> createLogTextContent', () => {
     assert(
       logContent.includes('**Channels Involved:** <#123>, <#456>, <#789>')
     );
+  });
+
+  void it('should create log content for a message edit rule', () => {
+    const logContent = createLogTextContent(messageEditOptions);
+
+    assert(logContent.includes('**Rule Broken:** Illegal Message Edit'));
+    assert(logContent.includes('**Flagged Message:**'));
+    assert(logContent.includes('Edited message'));
+    assert(logContent.includes('**Attachments:** first.png, second.png'));
+    assert(logContent.includes('**Channel:** <#123>'));
   });
 });

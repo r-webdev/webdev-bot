@@ -147,3 +147,9 @@ export const handleHighFrequencyAction = handleAction({
   deleteMessages: true,
   muteDuration: 12 * HOUR,
 });
+
+export const handleIllegalMessageEditAction = handleAction({
+  reason: 'Illegal Message Edit',
+  deleteMessages: true,
+  muteDuration: 1 * DAY,
+});

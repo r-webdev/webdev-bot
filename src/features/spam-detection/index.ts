@@ -1,4 +1,4 @@
-import { Events, Message } from 'discord.js';
+import { Events, Message, type PartialMessage } from 'discord.js';
 import { cachedMessages } from '@/util/cache/recent-message-store.js';
 import { config } from '@/env.js';
 import { createEvent } from '@/common/events/create-event.js';
@@ -7,7 +7,10 @@ import { isUserBeingModerated } from './moderation-state.js';
 import { checkRules } from './rules.js';
 import { isNormalUserMessage } from '@/util/messages.js';
 
-const handleSpamDetection = async (message: Message) => {
+const handleSpamDetection = async (
+  message: Message,
+  oldMessage?: Message | PartialMessage
+) => {
   if (!isNormalUserMessage(message)) {
     return;
   }
@@ -27,7 +30,7 @@ const handleSpamDetection = async (message: Message) => {
   }
 
   cachedMessages.add(message);
-  await checkRules(message);
+  await checkRules(message, oldMessage);
 };
 
 export const spamDetection = [
@@ -41,6 +44,7 @@ export const spamDetection = [
     {
       name: Events.MessageUpdate,
     },
-    async (_oldMessage, newMessage) => handleSpamDetection(newMessage)
+    async (oldMessage, newMessage) =>
+      handleSpamDetection(newMessage, oldMessage)
   ),
 ];
