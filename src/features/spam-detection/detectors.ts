@@ -2,7 +2,8 @@ import type { Message, PartialMessage } from 'discord.js';
 import { jaccardSimilarity } from '@/util/text.js';
 import { replaceSpoilerHack } from '@/util/text.js';
 import { stripCode } from '@/util/text.js';
-import { MESSAGE_SIMILARITY_THRESHOLD } from './constants.js';
+
+const MESSAGE_SIMILARITY_THRESHOLD = 0.8;
 
 export const containsLink = (message: Message): boolean => {
   const withoutCode = stripCode(message.content);

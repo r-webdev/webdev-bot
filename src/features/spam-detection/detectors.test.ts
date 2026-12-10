@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
 import { Collection, type Message, type PartialMessage } from 'discord.js';
-import './constants.js';
 import { hasAppendedAttachments } from './detectors.js';
 
 const makeMessage = (attachmentIds: string[], partial = false) =>
