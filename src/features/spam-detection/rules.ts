@@ -97,9 +97,10 @@ export const checkRule = ({
       };
     }
     case 'messageEdit': {
-      const broken = oldMessage
-        ? rule.isBrokenBy(newMessage, oldMessage)
-        : false;
+      const broken =
+        oldMessage !== undefined &&
+        newMessage.createdTimestamp >= startTime - rule.maxMessageAge &&
+        rule.isBrokenBy(newMessage, oldMessage);
       return {
         broken,
         messages: broken ? [newMessage] : [],

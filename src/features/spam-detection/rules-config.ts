@@ -1,5 +1,5 @@
 import type { Channel, Message, PartialMessage } from 'discord.js';
-import { MINUTE, SECOND } from '../../constants/time.js';
+import { HOUR, MINUTE, SECOND } from '../../constants/time.js';
 import {
   handleIllegalMessageEditAction,
   handleBannedTagsAction,
@@ -62,6 +62,7 @@ export type MessageEditRule = {
     rule: Rule,
     logChannel?: Channel
   ) => Promise<void>;
+  maxMessageAge: number;
   type: 'messageEdit';
 };
 
@@ -76,6 +77,7 @@ export const rules: Rule[] = [
     type: 'messageEdit',
     isBrokenBy: hasAppendedAttachments,
     action: handleIllegalMessageEditAction,
+    maxMessageAge: 1 * HOUR,
   },
   {
     type: 'contentBased',
