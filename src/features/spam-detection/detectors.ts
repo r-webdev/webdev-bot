@@ -57,6 +57,8 @@ export const hasAppendedAttachments = (
 ): boolean => {
   return (
     !oldMessage.partial &&
-    newMessage.attachments.size > oldMessage.attachments.size
+    newMessage.attachments.some(
+      (attachment) => !oldMessage.attachments.has(attachment.id)
+    )
   );
 };

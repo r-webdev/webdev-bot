@@ -34,6 +34,20 @@ void describe('spam-detection/detectors.ts', () => {
       );
     });
 
+    void it('should detect an attachment swapped for another', () => {
+      assert.strictEqual(
+        hasAppendedAttachments(makeMessage(['2']), makeMessage(['1'])),
+        true
+      );
+    });
+
+    void it('should detect an attachment swapped in while another is removed', () => {
+      assert.strictEqual(
+        hasAppendedAttachments(makeMessage(['3']), makeMessage(['1', '2'])),
+        true
+      );
+    });
+
     void it('should ignore removed attachments', () => {
       assert.strictEqual(
         hasAppendedAttachments(makeMessage(['1']), makeMessage(['1', '2'])),
