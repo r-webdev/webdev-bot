@@ -282,16 +282,8 @@ export const syncShowcaseWinnerRole = async (
 ): Promise<void> => {
   const roleId = config.roleIds.showcaseWinner;
 
-  const previousHolderIds = await fetchPostAuthorIds(
-    guild,
-    previousWinnerPostIds
-  );
-  const role = await guild.roles.fetch(roleId);
-
-  role?.members.forEach((member) => previousHolderIds.add(member.id));
-
   await Promise.all(
-    [...previousHolderIds].map(async (userId) => {
+    [...role?.members.keys() || []].map(async (userId) => {
       const member = await fetchMember(guild, userId);
       if (member?.roles.cache.has(roleId)) {
         await member.roles.remove(roleId, 'Showcase digest voting concluded');
