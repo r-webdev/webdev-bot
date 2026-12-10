@@ -63,6 +63,7 @@ export const config = {
     c: optionalEnv('ROLE_C_ID'),
     tagAccess: requireEnv('TAG_ACCESS_ROLE_ID'),
     digestRole: requireEnv('DIGEST_ROLE_ID'),
+    showcaseWinner: requireEnv('SHOWCASE_WINNER_ROLE_ID'),
   },
   channelIds: {
     repelLogs: requireEnv('REPEL_LOG_CHANNEL_ID'),

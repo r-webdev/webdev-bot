@@ -18,6 +18,8 @@ import {
   ContainerBuilder,
   TextDisplayBuilder,
   ForumThreadChannel,
+  Guild,
+  GuildMember,
   channelMention,
   roleMention,
 } from 'discord.js';
@@ -35,6 +37,7 @@ import {
   ShowcaseDigestValidationError,
 } from './util.js';
 import { createLogger } from '@/util/logger.js';
+import { parseShowcaseMessage } from '@/features/showcase/util.js';
 
 const logger = createLogger('showcase-digest');
 
@@ -202,11 +205,101 @@ export const processShowcaseDigestResults = async (
     )
   );
 
+  const previousResultsMessage = recentMessages.find(
+    (message) => message.author.id === botId && isResultsMessage(message)
+  );
+  const previousWinnerPostIds = previousResultsMessage
+    ? parseDigestPostIds(previousResultsMessage).slice(0, topCount)
+    : [];
+  const winnerPostIds = topResults
+    .filter((result) => result.votes > 0)
+    .map((result) => result.postId);
+
   await digestChannel.send({
     flags: MessageFlags.IsComponentsV2,
     components: [container],
     allowedMentions: { roles: [config.roleIds.digestRole] },
   });
+
+  try {
+    await syncShowcaseWinnerRole(
+      digestChannel.guild,
+      previousWinnerPostIds,
+      winnerPostIds
+    );
+  } catch (error) {
+    logger.error('Failed to update the Showcase Winner role:', error);
+  }
+};
+
+export const fetchPostAuthorIds = async (
+  guild: Guild,
+  postIds: string[]
+): Promise<Set<string>> => {
+  const authorIds = new Set<string>();
+  for (const postId of postIds) {
+    try {
+      const post = await guild.channels.fetch(postId);
+      if (!post?.isThread()) {
+        continue;
+      }
+      const botId = guild.client.user.id;
+      let authorId: string | null = post.ownerId;
+      if (authorId === botId) {
+        const starterMessage = await post.fetchStarterMessage();
+        authorId = starterMessage
+          ? parseShowcaseMessage(starterMessage.content).authorId
+          : null;
+      }
+      if (authorId && authorId !== botId) {
+        authorIds.add(authorId);
+      }
+    } catch (error) {
+      logger.warn(`Could not fetch showcase post ${postId}:`, error);
+    }
+  }
+  return authorIds;
+};
+
+const fetchMember = async (
+  guild: Guild,
+  userId: string
+): Promise<GuildMember | undefined> => {
+  try {
+    return await guild.members.fetch(userId);
+  } catch {
+    logger.warn(
+      `Could not fetch member ${userId} for the Showcase Winner role`
+    );
+    return undefined;
+  }
+};
+
+export const syncShowcaseWinnerRole = async (
+  guild: Guild,
+  previousWinnerPostIds: string[],
+  winnerPostIds: string[]
+): Promise<void> => {
+  const roleId = config.roleIds.showcaseWinner;
+
+  await Promise.all(
+    [...role?.members.keys() || []].map(async (userId) => {
+      const member = await fetchMember(guild, userId);
+      if (member?.roles.cache.has(roleId)) {
+        await member.roles.remove(roleId, 'Showcase digest voting concluded');
+      }
+    })
+  );
+
+  const winnerIds = await fetchPostAuthorIds(guild, winnerPostIds);
+  for (const userId of winnerIds) {
+    const member = await fetchMember(guild, userId);
+    await member?.roles.add(roleId, 'Showcase digest winner');
+  }
+
+  logger.info(
+    `Showcase Winner role removed from ${previousHolderIds.size} previous holder(s) and granted to ${winnerIds.size} winner(s).`
+  );
 };
 
 export const digestHandler = async (
