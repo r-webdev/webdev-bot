@@ -1,5 +1,6 @@
 import {
   type Channel,
+  channelMention,
   Colors,
   ContainerBuilder,
   type Message,
@@ -130,6 +131,31 @@ export const createLogTextContent = <T extends Rule>(
       if (remainingCount > 0) {
         content.push(`\n  ...and ${remainingCount} more\n`);
       }
+      break;
+    }
+    case 'messageEdit': {
+      const flaggedMessage = options.messages[0];
+      if (flaggedMessage.content.trim().length > 0) {
+        content.push(
+          makeLogMessageTitleAndContent(
+            'Flagged Message',
+            `\n\n${flaggedMessage.content}\n`
+          )
+        );
+      }
+      content.push(
+        makeLogMessageTitleAndContent(
+          'Attachments',
+          `${flaggedMessage.attachments.map((attachment) => attachment.name).join(', ')}\n`
+        )
+      );
+      content.push(SPACER);
+      content.push(
+        makeLogMessageTitleAndContent(
+          'Channel',
+          channelMention(flaggedMessage.channelId)
+        )
+      );
       break;
     }
   }
