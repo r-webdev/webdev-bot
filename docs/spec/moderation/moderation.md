@@ -162,6 +162,7 @@ Spec: `moderation.item-1.md`.
 4. **Moderation never imports from repel.** Repel becomes a consumer of moderation.
 5. **The default purge scope is the whole server.** Narrower scopes have to be chosen explicitly.
 6. No new npm packages. Durations, UUIDs and diffs use built-ins and existing utilities.
+7. **No sanctions on equal or higher members.** A member cannot sanction a target whose highest role is equal to or above their own. Every command that applies a sanction (ban, softban, timeout, repel, purge) refuses such a target before calling `SanctionService`. Because the service makes no permission checks, this rule is enforced in the shared target checks in `moderation/`.
 
 ## 8. Open questions
 
