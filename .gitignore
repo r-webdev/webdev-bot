@@ -44,3 +44,6 @@ src/generated
 *.db
 *.sqlite
 *.sqlite3
+# spam detection test images
+spam-test-attachments/*
+!spam-test-attachments/.gitkeep
