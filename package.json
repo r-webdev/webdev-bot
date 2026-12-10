@@ -31,7 +31,8 @@
     "link-agent-skills": "bash scripts/link-agent-skills.sh",
     "prisma:generate": "prisma generate",
     "migrate:dev": "prisma migrate dev",
-    "migrate:deploy": "prisma migrate deploy"
+    "migrate:deploy": "prisma migrate deploy",
+    "test:spam-attachments": "tsx src/scripts/spam-attachment-edit-test.ts"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.8.0",
