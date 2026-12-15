@@ -4,6 +4,11 @@ import {
   guildMemberAddEvent,
   guildMemberRemoveEvent,
 } from '@/features/onboarding/member-events.js';
+import {
+  messageCreateActivityEvent,
+  threadCreateActivityEvent,
+  voiceStateUpdateActivityEvent,
+} from '@/features/onboarding/activity-events.js';
 import { interactionCreateEvent } from '@/features/interaction-create/index.js';
 import { readyEvent } from '@/features/ready/index.js';
 import type { DiscordEvent } from './types.js';
@@ -18,6 +23,9 @@ export const events: DiscordEvent[] = [
   guildCreateEvent,
   guildMemberAddEvent,
   guildMemberRemoveEvent,
+  messageCreateActivityEvent,
+  threadCreateActivityEvent,
+  voiceStateUpdateActivityEvent,
   hasVarEvent,
   interactionCreateEvent,
   spamDetection,
