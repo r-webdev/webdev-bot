@@ -1,107 +1,186 @@
-# Moderation — Item 1 Implementation Spec: Sanction Subsystem Foundation
+# Moderation — Item 1 Implementation Spec: Moderation Service Foundation
 
 - **Issue:** TBD (epic TBD, child item 1)
 - **Epic spec:** `docs/spec/moderation/moderation.md`
-- **Implementation branch:** `feat/<issue>/moderation-sanctions`, cut from `main`
-- **PR:** title `feat(#<issue>): sanction subsystem — store, DB sync, release scheduler`, body `Closes #<issue>`
-- **Status:** draft — depends on epic open questions 1, 2 and 6
+- **Implementation branch:** `feat/<issue>/moderation-service`, cut from `main`
+- **PR:** title `feat(#<issue>): moderation service — tables, dispatch, expiry scheduler`, body `Closes #<issue>`
+- **Status:** draft
 
 ## 1. Goal
 
-Build the shared foundation for bans and timeouts:
+Build the shared foundation for every moderation action:
 
-- a `moderation_sanctions` table;
-- an in-memory store that holds runtime state;
-- write-behind sync to the database via Prisma;
-- a scheduler that lifts temporary bans when they end;
-- startup reconciliation;
-- a listener for unbans done outside the bot.
+- the `ModerationAction` enum, the `Moderation` table (active temporary actions) and the `ModerationHistory` table (append-only log);
+- `ModerationService.apply(action, request)`: the single entry point, where a `switch` dispatches to one handler per action;
+- handlers for all nine actions, including their Discord calls, with `Mute` and `Repel` adding the mute role and `Purge` running the deletion the caller passes in;
+- an expiry scheduler that revokes temporary actions and writes a history row for each revoke;
+- write-behind persistence with retry;
+- `GuildBanAdd` and `GuildBanRemove` listeners that record bans and unbans made outside the bot, with the moderator and reason read from the audit log;
+- a history query filtered by moderator, target, case number and date range, with a case number on every history row.
 
-The service also applies bans, unbans and timeouts through Discord, so that items 3 and 4 only call it. No command is added in this item, and nothing changes for members.
+No command is added and no member-visible behaviour changes. Items 3 and 4 only call the service.
 
 ## 2. Acceptance criteria
 
-- [ ] `SanctionService.ban` with a duration bans the user, stores the sanction in memory, persists it, and unbans the user when `releaseAt` is reached.
-- [ ] A ban longer than about 24.8 days (the `setTimeout` limit) is still lifted on time, because the timer is clamped and re-armed.
-- [ ] After a restart, active sanctions are loaded from the DB. Bans whose `releaseAt` passed while the bot was offline are lifted during startup.
-- [ ] If a DB write fails, the action still takes effect. The record is retried until it is persisted.
-- [ ] Unbanning a user in the Discord UI sets `releasedAt` on their active ban, so the scheduler does not try to unban them again.
-- [ ] If the scheduled unban finds the user already unbanned (Discord error 10026, Unknown Ban), the sanction counts as released.
-- [ ] A new ban or timeout for a user who already has an active sanction of that type supersedes it, so there is only one active sanction per user and type.
-- [ ] `SanctionService.timeout` rejects durations over 28 days. The timeout row is released at `releaseAt` without a Discord call.
-- [ ] Unit tests cover the store, the timer delay calculation, and the reconciliation that selects which sanctions are due.
+- [ ] `apply('Ban', { endsAt })` bans the user, inserts a `Moderation` row, and writes a `Ban` history row with `moderationId` set to that row's ID.
+- [ ] At `endsAt`, the Unban handler runs, the `Moderation` row is deleted, and an `Unban` history row is written with ID `${moderationId}:revoke` and the same `moderationId`.
+- [ ] `apply('Mute', { endsAt })` and `apply('Repel', { endsAt })` add the mute role. At `endsAt`, the role is removed unless another active `Mute` or `Repel` for the target still holds it. The `Moderation` row is deleted and an `Unmute` history row is written.
+- [ ] A `Repel` mute that ends while a `Mute` for the same target is still active leaves the role in place. The role is removed when the last of them ends.
+- [ ] `apply('Repel')` without `endsAt` writes a `Repel` history row only. It creates no `Moderation` row and makes no Discord call.
+- [ ] `apply('Ban')` without `endsAt` writes a `Ban` history row only. It creates no `Moderation` row. If an active temporary Ban exists for the target, that row is deleted with no revoke row, so the timer cannot unban a permanent ban.
+- [ ] A temporary Ban, Mute or Repel applied while an active row of the same action exists for the target replaces that row. The old row is deleted with no revoke row. The old apply history row stays.
+- [ ] `apply('Softban')` writes one `Softban` history row. It creates no `Moderation` row and has no pending revoke. The `GuildBanAdd` and `GuildBanRemove` events that Discord fires for its ban and unban write no rows and no log entries.
+- [ ] `apply('Softban')` on a target that is already banned (by the bot, temporary or permanent, or in the Discord UI) throws before any Discord call. No row is written, and the existing ban and its `Moderation` row are unchanged.
+- [ ] `apply('Kick')` kicks the member and writes a history row. `apply('Warn')` writes a history row and makes no Discord call.
+- [ ] `apply('Purge', { purgeMessages })` calls `purgeMessages` first. On success it writes one `Purge` history row and one log entry in `modLogs`, and the log entry shows the deleted count and any failed channels. If `purgeMessages` throws, nothing is written and the error reaches the caller.
+- [ ] `apply` rejects a reason that is empty or longer than 512 characters before any Discord call.
+- [ ] `apply('Unban')` and `apply('Unmute')` call Discord first. `Unmute` removes the mute role. Both calls are idempotent. They then write one revoke row for each active row they end, linked by `moderationId`. If no active row exists, they write a standalone row with `moderationId` null.
+- [ ] `apply('Mute', { endsAt })` and `apply('Repel', { endsAt })` with an `endsAt` that is not in the future are rejected before any Discord call.
+- [ ] `initialize` expires rows whose `endsAt` passed while the bot was offline, before timers are armed. Timers are clamped to `MAX_TIMER_DELAY` and re-armed after each run.
+- [ ] A failed expiry Discord call keeps the row active, and the retry is pushed to `RELEASE_RETRY_DELAY` later. Error 10026 (Unknown Ban) counts as success. Error 10007 (Unknown Member) counts as success for a role removal, because the member has left.
+- [ ] A failed DB write does not undo the action. It is queued and retried every `SYNC_RETRY_INTERVAL`. Queued writes are idempotent (upsert by ID, delete by ID) and replay in order.
+- [ ] A ban made outside the bot writes a `Ban` history row with `endsAt` null, with the audit log executor as moderator and the audit log reason. Any active temporary Ban row for that user is deleted with no revoke row.
+- [ ] An unban made outside the bot writes an `Unban` history row with the audit log executor as moderator. It ends any active Ban row for that user, with a revoke row linked by `moderationId`.
+- [ ] Bans and unbans made by the bot are not recorded a second time. The listeners skip audit log entries whose executor is the bot.
+- [ ] When no matching audit log entry is found after `AUDIT_LOG_LOOKUP_ATTEMPTS` tries, nothing is recorded and a warning is logged.
+- [ ] `getHistory` filters by `moderatorId`, `targetId`, `action`, `caseNumber`, and a date range (`from` inclusive, `to` exclusive). Results are newest first, and `take` is capped at 100.
+- [ ] Every history row has a unique `caseNumber`, assigned in apply order. After a restart, the counter continues from the highest stored value. A replayed queue write keeps its original number.
+- [ ] Adding a `ModerationAction` value without a `switch` case fails `pnpm typecheck`.
 
 ## 3. Locked decisions
 
-1. **Memory holds runtime state.** Every read goes to the in-memory store. Writes update memory and re-arm the scheduler first, then persist with `upsert`. If persisting fails, the record is added to an `unsynced` set, which a retry interval flushes every minute.
-2. **IDs are created in memory** with `crypto.randomUUID()`, so a sanction has a stable ID before the DB knows about it.
-3. **Discord first, then record.** If the Discord call (ban or timeout) throws, nothing is stored and the error goes to the caller (AGENTS.md error handling).
-4. **Memory holds only active sanctions**, plus released ones that are not yet synced. Released and synced rows live only in the DB.
-5. **A single timer** is armed for the earliest `releaseAt`, with the delay clamped to `2 ** 31 - 1` ms. When it fires: release everything due, then re-arm. With one guild there are few active sanctions, so a linear scan is enough and no heap is needed.
-6. **Timeouts are lifted by Discord.** At `releaseAt`, the timeout row is only marked released.
-7. **The service makes no permission checks.** Hierarchy and role checks belong to the commands (items 3 and 4). The service trusts its callers.
-8. **Release failures other than 10026** are logged, and the sanction stays active. The scheduler tries it again after `RELEASE_RETRY_DELAY` (5 minutes).
-9. **Migration via `pnpm migrate:dev`.** No hand-written SQL.
+The epic's locked decisions 1, 2, 7 to 10, and 13 to 18 apply. These are specific to this item:
+
+1. **Discord first, then record.** If a Discord call throws, nothing is stored and the error goes to the caller (AGENTS.md error handling). The exception is expiry, where a failed call keeps the row active and retries (see acceptance criteria).
+2. **Write order.** A new action writes its apply history row first, then the active `Moderation` row, so a crash never leaves an active row without its history. A revoke writes its revoke history row first, then deletes the active row. Because revoke row IDs are deterministic, a replayed revoke cannot duplicate a row.
+3. **IDs are created in memory** with `crypto.randomUUID()`. Revoke rows use `${moderationId}:revoke`. Standalone rows use a random UUID.
+4. **Memory holds only active `Moderation` rows**, plus two pieces of retry state: a `releasing` guard, and a per-row `nextAttemptAt` that is set when an expiry fails. Revoked rows exist only in the DB history.
+5. **One timer** is armed for the earliest due time, clamped to `2 ** 31 - 1` ms. Due rows are expired in order, then the timer is re-armed. With one guild, a linear scan over active rows is enough.
+6. **The service makes no permission or hierarchy checks.** Those belong to the commands (items 3 and 4), through the shared target checks in `moderation/` (epic decision 7).
+7. **Bot-initiated bans and unbans are not recorded twice.** `apply` writes the row itself. The audit log listeners skip any entry whose executor is the bot, so no suppression window is needed.
+8. **Migration via `pnpm migrate:dev`.** No hand-written SQL.
+9. **Single guild.** `initialize(guild)` stores the guild for the timer callbacks. The bot runs in one guild.
+10. **Case numbers come from memory.** Each history row gets `ModerationStore.nextCaseNumber()` when it is built. The counter is seeded from the highest stored case number at startup. The DB is SQLite and writes are queued, so the DB cannot assign the number. A crash can leave a gap, because queued rows are lost with the process.
+11. **`Purge` receives its effect.** This item does not import the deletion engine from item 2. The caller passes `purgeMessages`, so the two items stay independent. The deleted count and failed channels go in the log entry, not in history, because history records the request.
+12. **Log routing.** `Repel` entries go to `repelLogs`, which assistants can see. Every other action goes to `modLogs` (epic decision 17).
+13. **Reasons are capped at 512 characters** (epic decision 18). `request-validation.ts` enforces the cap.
 
 ## 4. Data model
 
 ```prisma
-enum SanctionType {
-  BAN
-  TIMEOUT
+enum ModerationAction {
+  Ban
+  Unban
+  Mute
+  Unmute
+  Kick
+  Warn
+  Softban
+  Repel
+  Purge
 }
 
-// Bans and timeouts applied by the bot. Rows are kept after release for
-// history; releasedAt marks the end. releaseAt is null for permanent bans.
-model ModerationSanction {
-  id          String       @id
-  userId      String
-  type        SanctionType
-  reason      String
+// Active temporary actions. A row exists only while its revoke is pending.
+model Moderation {
+  id          String           @id
+  action      ModerationAction
+  targetId    String
   moderatorId String
-  incidentAt  DateTime
-  releaseAt   DateTime?
-  releasedAt  DateTime?
+  reason      String
+  createdAt   DateTime
+  endsAt      DateTime
 
-  @@index([releasedAt, releaseAt])
-  @@index([userId, type])
-  @@map("moderation_sanctions")
+  @@index([endsAt])
+  @@index([targetId, action])
+  @@map("moderation")
+}
+
+// Append-only. Every apply and every revoke is one row.
+model ModerationHistory {
+  id           String           @id
+  caseNumber   Int              @unique
+  moderationId String?
+  action       ModerationAction
+  targetId     String
+  moderatorId  String
+  reason       String
+  createdAt    DateTime
+  endsAt       DateTime?
+
+  @@index([targetId, createdAt])
+  @@index([moderatorId, createdAt])
+  @@index([createdAt])
+  @@index([moderationId])
+  @@map("moderation_history")
 }
 ```
 
-| Column        | Type             | Why                                                                                        |
-| ------------- | ---------------- | ------------------------------------------------------------------------------------------ |
-| `id`          | String, PK       | UUID created in memory (decision 2).                                                       |
-| `userId`      | String           | The sanctioned user's snowflake.                                                           |
-| `type`        | `SanctionType`   | `BAN` or `TIMEOUT`.                                                                        |
-| `reason`      | String           | Shown in logs and in the Discord audit log reason.                                         |
-| `moderatorId` | String           | The member who acted, or the bot's own user ID for automated actions.                      |
-| `incidentAt`  | DateTime         | When the action was taken.                                                                 |
-| `releaseAt`   | DateTime?        | When the sanction ends. Null means a permanent ban.                                        |
-| `releasedAt`  | DateTime?        | When it actually ended: expired, unbanned manually, or superseded. Null means still active. |
+| Column (`Moderation`) | Type               | Why                                                                             |
+| --------------------- | ------------------ | ------------------------------------------------------------------------------- |
+| `id`                  | String, PK         | UUID from memory (decision 3). The history rows link to it.                     |
+| `action`              | `ModerationAction` | The action that is pending revoke: `Ban`, `Mute` or `Repel`.                    |
+| `targetId`            | String             | The target's snowflake.                                                         |
+| `moderatorId`         | String             | The moderator, or the bot's user ID for automated actions.                      |
+| `reason`              | String             | Also sent as the Discord audit log reason.                                      |
+| `createdAt`           | DateTime           | When the action was applied.                                                    |
+| `endsAt`              | DateTime           | When the revoke is due. Required, because permanent actions have no active row. |
 
-Startup query: `where: { releasedAt: null }`, served by the `[releasedAt, releaseAt]` index. After the schema change, run `pnpm prisma:generate`. `SanctionType` is imported from `@/generated/prisma/enums.js`, the same way as `OptionKey`.
+`ModerationHistory` has the same columns, plus `caseNumber` (`Int`, unique, see locked decision 10). It also has `moderationId` (nullable, links an apply and its revoke) and `endsAt` (nullable, copied from the apply row for display).
+
+Action behaviour:
+
+| Action    | Discord call at apply                                                                                 | Revoked by | Discord call at revoke                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `Ban`     | `guild.bans.create`                                                                                   | `Unban`    | `guild.bans.remove`                                                                                            |
+| `Unban`   | `guild.bans.remove`                                                                                   | —          | —                                                                                                              |
+| `Mute`    | `guild.members.addRole` with `MUTE_ROLE_ID`                                                           | `Unmute`   | `guild.members.removeRole` with `MUTE_ROLE_ID`, unless another active `Mute` or `Repel` for the target remains |
+| `Unmute`  | `guild.members.removeRole` with `MUTE_ROLE_ID`, ending every active `Mute` and `Repel` for the target | —          | —                                                                                                              |
+| `Repel`   | `guild.members.addRole` with `MUTE_ROLE_ID`, only when `endsAt` is set. Without it, history only      | `Unmute`   | `guild.members.removeRole` with `MUTE_ROLE_ID`, under the same condition as `Mute`                             |
+| `Kick`    | `guild.members.kick`                                                                                  | —          | —                                                                                                              |
+| `Warn`    | none (the command sends the DM)                                                                       | —          | —                                                                                                              |
+| `Purge`   | none, `purgeMessages` does the deletion                                                               | —          | —                                                                                                              |
+| `Softban` | `guild.bans.create` with 1 day of messages deleted, then `guild.bans.remove`                          | —          | —                                                                                                              |
+
+The startup query is `moderation.findMany({ orderBy: { endsAt: 'asc' } })`, served by the `endsAt` index.
+
+After the schema change, run `pnpm prisma:generate`. Code imports the generated types and never redefines them: `ModerationAction` from `@generated/prisma/enums.js`, and the row types `Moderation` and `ModerationHistory` from `@generated/prisma/client.js`, the same way as `Tag` and `OptionKey`. Where a shape is a subset or a draft, it is derived with `Omit` or `Pick`.
 
 ## 5. Configuration
 
-None. Release log entries go to the existing `config.channelIds.repelLogs` through `SERVER_CHANNELS.repelLogs` (project convention: reuse existing channel config). `GatewayIntentBits.GuildModeration` is already in `baseIntents`, so `GuildBanRemove` is delivered.
+- `MUTE_ROLE_ID` is required. It is read with `requireEnv` into `roleIds.mute` in `src/env.ts`, so the bot fails at startup when it is unset. Every mute uses this role, so there is no fallback.
+- `MOD_LOGS_CHANNEL_ID` is required. It is read with `requireEnv` into `channelIds.modLogs` in `src/env.ts`, like `REPEL_LOG_CHANNEL_ID`. Moderation log entries for every action except `Repel` are posted there (decision 12).
+- Permissions: `ManageRoles` for mutes, and `ViewAuditLog` for recording outside bans and unbans. The bot's role in the guild must have both. The mute role must sit below the bot's highest role.
+- `GatewayIntentBits.GuildModeration` is already in `baseIntents`, so `GuildBanAdd` and `GuildBanRemove` are delivered.
 
 ## 6. Files
 
 ```
-prisma/schema.prisma                                       MODIFY  add SanctionType + ModerationSanction
-prisma/migrations/<ts>_add_moderation_sanctions/           NEW     generated by pnpm migrate:dev
-src/features/moderation/sanctions/constants.ts             NEW     timer and duration limits
-src/features/moderation/sanctions/types.ts                 NEW     Sanction type
-src/features/moderation/sanctions/sanction-store.ts        NEW     in-memory store (pure, no I/O)
-src/features/moderation/sanctions/sanction-store.test.ts   NEW
-src/features/moderation/sanctions/schedule.ts              NEW     pure timer helpers
-src/features/moderation/sanctions/schedule.test.ts         NEW
-src/features/moderation/sanctions/sanction-repository.ts   NEW     Prisma reads and writes
-src/features/moderation/sanctions/sanction-service.ts      NEW     public API, Discord calls, scheduler, sync
-src/features/moderation/sanctions/events.ts                NEW     GuildBanRemove listener
-src/common/events/index.ts                                 MODIFY  register the GuildBanRemove event
-src/features/ready/index.ts                                MODIFY  await SanctionService.initialize(guild)
+prisma/schema.prisma                                         MODIFY  add ModerationAction, Moderation, ModerationHistory
+prisma/migrations/<ts>_add_moderation/                       NEW     generated by pnpm migrate:dev
+src/features/moderation/constants.ts                         NEW     timer, duration and retry limits
+src/features/moderation/types.ts                             NEW     record and request types
+src/features/moderation/action-definitions.ts                NEW     one definition per action, and derived helpers (pure)
+src/features/moderation/action-definitions.test.ts           NEW
+src/features/moderation/request-validation.ts                NEW     checks a request against its action's definition (pure)
+src/features/moderation/request-validation.test.ts           NEW
+src/features/moderation/moderation-logs.ts                   NEW     log embed content (pure) and posting to the log channel
+src/features/moderation/moderation-logs.test.ts              NEW
+src/features/moderation/ban-audit.ts                         NEW     pick the matching audit log entry (pure)
+src/features/moderation/ban-audit.test.ts                    NEW
+src/features/moderation/moderation-store.ts                  NEW     in-memory store of active rows (pure)
+src/features/moderation/moderation-store.test.ts             NEW
+src/features/moderation/schedule.ts                          NEW     timer delay helper (pure)
+src/features/moderation/schedule.test.ts                     NEW
+src/features/moderation/moderation-history-filter.ts         NEW     history filter to Prisma where clause (pure)
+src/features/moderation/moderation-history-filter.test.ts    NEW
+src/features/moderation/moderation-repository.ts             NEW     Prisma reads and writes
+src/features/moderation/handlers.ts                          NEW     Discord calls for each effect, audit log lookup
+src/features/moderation/moderation-service.ts                NEW     apply(), dispatch switch, expiry, write queue, history
+src/features/moderation/events.ts                            NEW     GuildBanAdd and GuildBanRemove listeners
+src/env.ts                                                   MODIFY  add required roleIds.mute (MUTE_ROLE_ID) and channelIds.modLogs (MOD_LOGS_CHANNEL_ID)
+src/constants/channels.ts                                   MODIFY  add modLogs to ChannelTypeMap and EXPECTED_DISCORD_TYPE
+src/common/events/index.ts                                   MODIFY  register the GuildBanAdd and GuildBanRemove events
+src/features/ready/index.ts                                  MODIFY  await ModerationService.initialize(guild)
 ```
 
 ## 7. Module specs
@@ -110,164 +189,403 @@ src/features/ready/index.ts                                MODIFY  await Sanctio
 
 ```ts
 export const MAX_TIMER_DELAY = 2 ** 31 - 1;
-export const MAX_TIMEOUT_DURATION = 28 * DAY;
 export const SYNC_RETRY_INTERVAL = 1 * MINUTE;
 export const RELEASE_RETRY_DELAY = 5 * MINUTE;
+export const SOFTBAN_DELETE_MESSAGE_SECONDS = 24 * 60 * 60;
+export const MAX_DELETE_MESSAGE_SECONDS = 7 * 24 * 60 * 60;
+export const MAX_REASON_LENGTH = 512;
+export const UNKNOWN_BAN_ERROR_CODE = 10026;
+export const UNKNOWN_MEMBER_ERROR_CODE = 10007;
+export const AUDIT_LOG_LOOKUP_ATTEMPTS = 3;
+export const AUDIT_LOG_LOOKUP_DELAY_MS = 1 * SECOND;
+export const HISTORY_DEFAULT_TAKE = 25;
+export const HISTORY_MAX_TAKE = 100;
 ```
+
+`MINUTE` and `SECOND` come from the existing duration utilities.
 
 ### 7.2 `types.ts`
 
 ```ts
-export type Sanction = {
-  id: string;
-  userId: string;
-  type: SanctionType;
-  reason: string;
+import type {
+  Moderation,
+  ModerationHistory,
+} from '@generated/prisma/client.js';
+import type { ModerationAction } from '@generated/prisma/enums.js';
+
+export type ModerationRequest = {
+  guild: Guild;
+  targetId: string;
   moderatorId: string;
-  incidentAt: Date;
-  releaseAt: Date | null;
-  releasedAt: Date | null;
+  reason: string;
+  endsAt?: Date;
+  deleteMessageSeconds?: number;
+  purgeMessages?: () => Promise<PurgeResult>;
+};
+
+export type PurgeResult = {
+  deleted: number;
+  failedChannels: string[];
+};
+
+export type HistoryFilter = {
+  moderatorId?: string;
+  targetId?: string;
+  caseNumber?: number;
+  action?: ModerationAction;
+  from?: Date;
+  to?: Date;
+  take?: number;
+  skip?: number;
 };
 ```
 
-This mirrors the Prisma row, so repository conversion is the identity function.
-
-### 7.3 `sanction-store.ts`: pure in-memory state
-
-A class instance exported as a singleton (`SanctionStore`, the same pattern as `TagsCache`). It has no Discord or Prisma imports, so it can be tested on its own.
-
-| Method                         | Behaviour                                                                                                                                                         |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `load(sanctions)`              | Replaces the contents with the active sanctions read from the DB.                                                                                                 |
-| `add(sanction)`                | Stores the sanction. If the user already has an active sanction of the same type, that one gets `releasedAt = sanction.incidentAt` and is returned, so the caller persists it. |
-| `getActive(userId, type)`      | The active sanction, or `undefined`.                                                                                                                              |
-| `release(id, releasedAt)`      | Sets `releasedAt` and returns the updated sanction. Throws if the ID is unknown or already released.                                                              |
-| `listDue(now)`                 | Active sanctions with `releaseAt !== null && releaseAt <= now`.                                                                                                   |
-| `nextReleaseAt()`              | The earliest non-null `releaseAt` among active sanctions, or `null`.                                                                                              |
-| `markUnsynced(id)` / `markSynced(id)` / `listUnsynced()` | Tracks failed writes. `markSynced` drops released sanctions from memory (decision 4).                                                     |
-| `markReleasing(id)` / `clearReleasing(id)` / `isReleasing(id)` | Stops a timer release and a manual unban from processing the same sanction at once.                                               |
-
-### 7.4 `schedule.ts`: pure timer helpers
+### 7.3 `action-definitions.ts`: per-action definitions
 
 ```ts
-export const computeTimerDelay = (nextReleaseAt: Date | null, now: number): number | null
+export type ModerationActionDefinition = {
+  endsAt: 'required' | 'optional' | 'forbidden';
+  endedBy: 'Unban' | 'Unmute' | null;
+  logTitle: string;
+  logColor: number;
+};
+
+export const moderationActionDefinitions: Record<
+  ModerationAction,
+  ModerationActionDefinition
+>;
+
+export const getRevocableActions = (
+  revokeAction: 'Unban' | 'Unmute'
+): ModerationAction[];
+
+export const shouldRemoveMuteRole = (otherActiveMuteRows: number): boolean;
 ```
 
-- Returns `null` when `nextReleaseAt` is `null`, which means no timer is needed.
-- Otherwise returns `Math.min(Math.max(0, nextReleaseAt.getTime() - now), MAX_TIMER_DELAY)`.
+| Action    | `endsAt`    | `endedBy` | Meaning                                                 |
+| --------- | ----------- | --------- | ------------------------------------------------------- |
+| `Ban`     | `optional`  | `Unban`   | No `endsAt` is a permanent ban, stored in history only. |
+| `Unban`   | `forbidden` | `null`    | Ends active `Ban` rows.                                 |
+| `Mute`    | `required`  | `Unmute`  | Duration is required (decision 13).                     |
+| `Unmute`  | `forbidden` | `null`    | Ends active `Mute` and `Repel` rows.                    |
+| `Repel`   | `optional`  | `Unmute`  | Without `endsAt`, it records history and does not mute. |
+| `Kick`    | `forbidden` | `null`    | Instant.                                                |
+| `Warn`    | `forbidden` | `null`    | Instant.                                                |
+| `Purge`   | `forbidden` | `null`    | Instant. The deletion is `purgeMessages`.               |
+| `Softban` | `forbidden` | `null`    | Instant.                                                |
 
-### 7.5 `sanction-repository.ts`
+- `moderationActionDefinitions` is the one place that describes an action's data. Its type is `Record<ModerationAction, ...>`, so a new enum value with no entry fails `pnpm typecheck`. This is the same guarantee as the `never` check in the dispatch switch.
+- `getRevocableActions(revokeAction)` derives from `endedBy`. `'Unban'` returns `['Ban']`, and `'Unmute'` returns `['Mute', 'Repel']`. Manual revokes use it to find the active rows they end.
+- Expiry uses the same `endedBy` action. For `Unban`, the effect is `unbanUser`. For `Unmute`, it is the mute-role removal.
+- `shouldRemoveMuteRole(otherActiveMuteRows)` returns `true` only when no other active `Mute` or `Repel` row for the target remains (decision 15). Expiry counts the rows excluding the one that is ending. Manual `Unmute` ends all of them first, so the count is zero and the role is removed.
 
-- `loadActive(): Promise<Sanction[]>` runs `findMany({ where: { releasedAt: null } })`.
-- `save(sanction): Promise<void>` runs `upsert` by `id`, writing every column. It is idempotent, so retries are safe.
+Tests: every action has exactly one definition. `getRevocableActions('Unban')` is `['Ban']`, and `getRevocableActions('Unmute')` is `['Mute', 'Repel']`. `shouldRemoveMuteRole(0)` is `true`, and `shouldRemoveMuteRole(1)` is `false`.
 
-### 7.6 `sanction-service.ts`: public API
+### 7.4 `moderation-store.ts`: pure in-memory state
+
+A class instance exported as a singleton (`ModerationStore`, same pattern as `TagsCache`). It has no Discord or Prisma imports.
+
+| Method                                                         | Behaviour                                                                                                       |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `load(records)`                                                | Replaces the contents with the active rows read from the DB.                                                    |
+| `add(record)`                                                  | Stores the row.                                                                                                 |
+| `remove(id)`                                                   | Removes the row and its retry state. Throws if the ID is unknown.                                               |
+| `findActive(targetId, actions)`                                | The active rows for the target whose action is in `actions`.                                                    |
+| `listDue(now)`                                                 | Rows whose effective due time (`max(endsAt, nextAttemptAt)`) is at or before `now`, and that are not releasing. |
+| `nextDueAt()`                                                  | The earliest effective due time, or `null`.                                                                     |
+| `deferRetry(id, at)`                                           | Sets `nextAttemptAt` for a row whose expiry failed.                                                             |
+| `markReleasing(id)` / `clearReleasing(id)` / `isReleasing(id)` | Stops two expiries, or an expiry and a manual revoke, from running on the same row at once.                     |
+
+The store also holds the case number counter. `seedCaseNumbers(highest: number)` sets the next number to `highest + 1`, and `nextCaseNumber(): number` returns the next number and advances the counter. The counter starts at 1.
+
+### 7.5 `schedule.ts`: pure timer helper
 
 ```ts
-export const SanctionService = {
+export const computeTimerDelay = (nextDueAt: Date | null, now: number): number | null
+```
+
+- Returns `null` when `nextDueAt` is `null`.
+- Otherwise returns `Math.min(Math.max(0, nextDueAt.getTime() - now), MAX_TIMER_DELAY)`.
+
+### 7.6 `moderation-history-filter.ts`: pure query builder
+
+```ts
+export const buildHistoryWhere = (filter: HistoryFilter): Prisma.ModerationHistoryWhereInput
+export const clampHistoryTake = (take: number | undefined): number
+```
+
+- Each filter field maps to one condition. `caseNumber` is an exact match. `from` becomes `createdAt: { gte }`, and `to` becomes `createdAt: { lt }`. Both can be set together.
+- `clampHistoryTake` returns `HISTORY_DEFAULT_TAKE` when `take` is missing, and caps it at `HISTORY_MAX_TAKE`.
+
+### 7.7 `moderation-repository.ts`
+
+- `loadActive(): Promise<Moderation[]>`
+- `maxCaseNumber(): Promise<number>`: the highest `caseNumber` in `moderation_history`, or 0 when there are none.
+- `upsertActive(record): Promise<void>`: upsert by `id`, writing every column.
+- `deleteActive(id): Promise<void>`: `deleteMany` by `id`, so a missing row is not an error.
+- `insertHistory(entry): Promise<void>`: upsert by `id`.
+- `listHistory(filter): Promise<ModerationHistory[]>`: `findMany` with `buildHistoryWhere`, ordered by `createdAt` descending.
+
+All writes are idempotent, so the queue can replay them.
+
+### 7.8 `handlers.ts`: Discord effects
+
+One function per Discord call. Each takes a `guild`, a target ID, and a reason.
+
+- `banUser(guild, targetId, reason, deleteMessageSeconds?)`: `guild.bans.create`.
+- `unbanUser(guild, targetId, reason)`: `guild.bans.remove`. Discord error 10026 is rethrown, and the caller decides what it means.
+- `isBanned(guild, targetId)`: `guild.bans.fetch`. Returns `false` on error 10026 and rethrows anything else. It checks Discord, so it also sees bans made outside the bot.
+- `addMuteRole(guild, targetId, muteRoleId, reason)`: `guild.members.addRole`.
+- `removeMuteRole(guild, targetId, muteRoleId, reason)`: `guild.members.removeRole`. Discord error 10007 (Unknown Member, the user has left) counts as success.
+- `kickMember(guild, targetId, reason)`: `guild.members.kick`.
+- `fetchBanAuditEntry(guild, kind, targetId)`: `guild.fetchAuditLogs` with `MemberBanAdd` for `Ban` or `MemberBanRemove` for `Unban`, then `pickBanAuditEntry`. Retries `AUDIT_LOG_LOOKUP_ATTEMPTS` times, `AUDIT_LOG_LOOKUP_DELAY_MS` apart, because the entry can appear after the gateway event. Returns `null` if none is found.
+
+Softban is a `banUser` followed by an `unbanUser`, in the service. Warn has no handler.
+
+`pickBanAuditEntry(entries, targetId)` is pure and lives in `ban-audit.ts`. It returns the newest entry whose target is `targetId`, or `null`.
+
+### 7.9 `moderation-service.ts`: public API
+
+```ts
+export const ModerationService = {
   initialize(guild: Guild): Promise<void>;
-  ban(input: {
-    guild: Guild;
-    userId: string;
-    reason: string;
-    moderatorId: string;
-    duration?: number;            // ms; omitted = permanent
-    deleteMessageSeconds?: number; // 0..604800, passed to Discord
-  }): Promise<Sanction>;
-  timeout(input: {
-    member: GuildMember;
-    reason: string;
-    moderatorId: string;
-    duration: number;             // ms, 1..MAX_TIMEOUT_DURATION
-  }): Promise<Sanction>;
-  unban(input: {
-    guild: Guild;
-    userId: string;
-    reason: string;
-    moderatorId: string;
-  }): Promise<void>;
-  handleExternalUnban(userId: string): Promise<void>;
-  getActive(userId: string, type: SanctionType): Sanction | undefined;
+  apply(action: ModerationAction, request: ModerationRequest): Promise<ModerationHistory>;
+  getHistory(filter: HistoryFilter): Promise<ModerationHistory[]>;
+  handleExternalBan(kind: 'Ban' | 'Unban', targetId: string): Promise<void>;
 };
 ```
 
-**Write path** (`ban`, `timeout`):
+`apply` is the one entry point for every moderation command. Each slash command builds a `ModerationRequest` and calls `apply`, and nothing else. The command is the event, and `apply` is the function that handles it, the way `checkRules` handles a message in spam detection. For each call it does this, in order:
 
-1. Validate the duration. `timeout` throws above `MAX_TIMEOUT_DURATION`.
-2. Call Discord: `guild.bans.create(userId, { reason, deleteMessageSeconds })` or `member.timeout(duration, reason)`. If it throws, rethrow; nothing is stored.
-3. Build the `Sanction` and call `SanctionStore.add`.
-4. Re-arm the scheduler.
-5. Persist the new sanction and any superseded one, without awaiting the result in the caller's path. If persisting fails, call `markUnsynced`.
-6. Return the sanction.
+1. Looks up `moderationActionDefinitions[action]` and calls `assertRequestMatchesDefinition(action, request, new Date())` (section 7.10). This throws before any Discord call.
+2. Runs the dispatch switch below. It makes the Discord effect and decides which active rows to add, replace or end.
+3. Calls `commit` (section 7.12). It writes the history row, applies the active-row changes, re-arms the timer and sends the log entry.
+4. Returns the history row written for this call.
 
-**`unban`:**
+**Typing.** There is one `ModerationRequest` type for every action. The rules that depend on the action (a duration is required, forbidden or optional, `deleteMessageSeconds` only applies to `Ban`, and `purgeMessages` is required for `Purge` and forbidden otherwise) are checked at runtime against the definition. A generic type per action was considered. It would add nine types, and it would still not make the command options safer, because each command already builds its request from typed options.
 
-1. Call `guild.bans.remove(userId, reason)`. Error 10026 is ignored.
-2. If the user has an active ban, release it in the store, persist, and re-arm.
-3. A permanent ban made outside the bot has no row, so in that case only the Discord call runs.
+**Dispatch.** `apply` is an exhaustive `switch`:
 
-**Scheduler** (module-level state, not exported):
+```ts
+switch (action) {
+  case 'Ban':
+    return request.endsAt
+      ? applyTemporaryBan(request)
+      : applyPermanentBan(request);
+  case 'Unban':
+    return applyUnban(request);
+  case 'Mute':
+    return applyMute(action, request);
+  case 'Repel':
+    return request.endsAt
+      ? applyMute(action, request)
+      : applyRepelWithoutMute(request);
+  case 'Unmute':
+    return applyUnmute(request);
+  case 'Kick':
+    return applyKick(request);
+  case 'Warn':
+    return applyWarn(request);
+  case 'Purge':
+    return applyPurge(request);
+  case 'Softban':
+    return applySoftban(request);
+  default: {
+    const unhandledAction: never = action;
+    throw new Error(`Unhandled moderation action: ${unhandledAction}`);
+  }
+}
+```
 
-- `rearm()` clears the current timer and calls `computeTimerDelay(SanctionStore.nextReleaseAt(), Date.now())`. If that returns a delay, it runs `setTimeout(processDue, delay)`.
-- `processDue()` releases each due sanction that is not already releasing:
-  - **Ban:** `guild.bans.remove(userId, 'Temporary ban expired')`. Error 10026 counts as success. On any other error, log it and leave the sanction active; `releaseAt` stays unchanged, and the next run is pushed to at least `RELEASE_RETRY_DELAY`.
-  - **Timeout:** no Discord call.
-  - **On success:** release the sanction in the store, persist it, and post a simple entry to `repelLogs`: "Temporary ban for `<user mention>` expired and was lifted." (discord.js `userMention`).
-  - Finally, call `rearm()`.
+Adding an action means adding the enum value, its entry in `moderationActionDefinitions`, a handler, and a `case`. The `never` check and the `Record` type make `pnpm typecheck` fail until all three exist.
+
+In the apply paths below, "write a history row", "insert the active row" and "delete the active row" each mean one `commit` call with the matching history draft and active-row change. Nothing else writes history, changes active rows, re-arms, or logs.
+
+**Apply paths:**
+
+- `applyTemporaryBan`: `banUser`. Commit with `replaces` set to any active `Ban` row for the target, and `add` set to the new row.
+- `applyPermanentBan`: `banUser`. Commit with `replaces` set to any active `Ban` row for the target. There is no `add`, so no active row is kept.
+- `applyMute` (`Mute`, or `Repel` with `endsAt`): `addMuteRole`. Commit with `replaces` set to any other active row with the same action for the target, and `add` set to the new row. The role stays on, because the new row holds it.
+- `applyRepelWithoutMute`: commit a `Repel` history row with `endsAt` null. No Discord call, and no active row. Existing active rows for the target are left alone.
+- `applyUnban`: `unbanUser` (10026 is rethrown, so the command reports "not banned"). Then, for each active row from `getRevocableActions('Unban')`, commit a revoke row (`${row.id}:revoke`, `moderationId` = `row.id`) with `end` set to that row. If none exists, commit a standalone `Unban` row.
+- `applyUnmute`: `removeMuteRole`. Then the same pattern as `applyUnban`, using `getRevocableActions('Unmute')`, so every active `Mute` and `Repel` for the target is ended.
+- `applyKick`: `kickMember`, then commit a history row.
+- `applyWarn`: commit a history row only.
+- `applyPurge`: awaits `request.purgeMessages()`. If it throws, nothing is committed and the error reaches the caller. Otherwise it commits a `Purge` history row (no active row, `endsAt` null) with the request's reason, and passes `commit` a detail string with the deleted count and any failed channels. The deletion itself is not in `apply`, so this item does not depend on item 2.
+- `applySoftban`: if `isBanned(guild, targetId)` is `true`, throw before any Discord call. The message tells the moderator the user is already banned, and nothing is changed. This covers bans the bot made (temporary or permanent) and bans made in the Discord UI, because the unban step would otherwise lift them early. Otherwise `banUser` with `SOFTBAN_DELETE_MESSAGE_SECONDS`, then `unbanUser`. Then commit a single `Softban` history row. No active row. Discord fires `GuildBanAdd` and `GuildBanRemove` for those two calls, and `handleExternalBan` stops on them because the bot is the audit log executor (step 2). So the softban produces one history row, not a `Ban` row and an `Unban` row.
+
+**Expiry** (`expireDue`, run at startup and by the timer):
+
+1. For each row from `ModerationStore.listDue(now)`, mark it releasing.
+2. Run the Discord effect of `row.action`'s `endedBy`. For `Unban`, call `unbanUser`, where error 10026 counts as success. For `Unmute`, call `removeMuteRole` only when `shouldRemoveMuteRole` returns `true` for the number of other active `Mute` and `Repel` rows for the target, excluding this row. Error 10007 counts as success. If `endedBy` is `null`, make no call. Any other error: clear releasing, `deferRetry(row.id, now + RELEASE_RETRY_DELAY)`, log, and continue with the next row.
+3. Call `commit` with the `${row.id}:revoke` draft (action = `endedBy`, moderator = bot, reason `Expired`, `endsAt` null, `moderationId` = `row.id`) and `end` set to `row`. The history row and the log entry are written by `commit`.
+4. Re-arm.
+
+**Write-behind queue.** Writes are `{ kind: 'insertHistory' }`, `{ kind: 'upsertActive' }` and `{ kind: 'deleteActive' }`. Each is pushed to an in-memory queue, and a flush is started without being awaited. Flushes never overlap, and stop at the first failure. `setInterval(flush, SYNC_RETRY_INTERVAL)` retries after failures.
+
+**Case numbers.** Every history row gets `caseNumber = ModerationStore.nextCaseNumber()` when it is built, before it is queued. A replayed `insertHistory` writes the same number, because the number is set once and upserts are by `id`.
+
+**Timer.** `rearm()` clears the current timer and calls `computeTimerDelay(ModerationStore.nextDueAt(), Date.now())`. If it returns a number, it calls `setTimeout(expireDue, delay)`. `expireDue` is serialized the same way as the flush.
 
 **`initialize(guild)`:**
 
-1. `SanctionStore.load(await repository.loadActive())`.
-2. `await processDue()` to lift bans that expired while the bot was offline.
-3. `rearm()`.
-4. `setInterval(flushUnsynced, SYNC_RETRY_INTERVAL)`.
+1. Store the guild.
+2. `ModerationStore.load(await repository.loadActive())`, then `ModerationStore.seedCaseNumbers(await repository.maxCaseNumber())`.
+3. `await expireDue()`, so overdue rows are handled before timers are armed.
+4. `rearm()`.
+5. `setInterval(flushWriteQueue, SYNC_RETRY_INTERVAL)`.
 
-If the DB load throws, the error propagates to the `ready` handler. The handler logs it, and the subsystem stays uninitialized; the bot keeps running.
+If the DB load fails, the error propagates to the `ready` handler, which logs it. The bot keeps running without the subsystem.
 
-**`handleExternalUnban(userId)`:** if an active ban exists that is not currently releasing, release it with `releasedAt = now`, persist, and re-arm.
+**`handleExternalBan(kind, targetId)`**, called by the `GuildBanAdd` and `GuildBanRemove` listeners:
 
-### 7.7 `events.ts`
+1. Fetch the audit entry with `fetchBanAuditEntry`. If none is found, log a warning and stop. Nothing is recorded.
+2. If the entry's executor is the bot, stop. The bot's own actions are recorded by the paths above, so recording them again would duplicate rows. This covers the `Ban` and `Unban` calls inside a `Softban` and every other action the bot takes. The lookup runs first, so for the bot's own actions it can take up to `AUDIT_LOG_LOOKUP_ATTEMPTS` tries. If the entry is late, step 1 logs a warning for an action that is already recorded. Nothing is written in that case.
+3. If `kind` is `Ban`: remove any active `Ban` row for the target with no revoke, then write a `Ban` history row with `endsAt` null, the executor as moderator, and the audit reason (or `No reason given`). Re-arm.
+4. If `kind` is `Unban`: if an active `Ban` row for the target is releasing, stop, because the expiry records it. Otherwise write an `Unban` history row with the executor as moderator. If an active `Ban` row exists, write a revoke row (`${row.id}:revoke`, `moderationId` = `row.id`), delete the row, and re-arm.
+
+**`getHistory(filter)`** calls the repository with `clampHistoryTake` applied.
+
+### 7.10 `request-validation.ts`: pure request checks
 
 ```ts
+export const assertRequestMatchesDefinition = (
+  action: ModerationAction,
+  request: ModerationRequest,
+  now: Date
+): void;
+```
+
+`apply` calls this first, so a bad request never reaches Discord. It throws an `Error` whose message the command shows to the moderator. It throws when:
+
+- `reason` is empty after trimming, or longer than `MAX_REASON_LENGTH` characters.
+- `endsAt` is `required` for the action and missing, or `forbidden` for the action and present.
+- `endsAt` is present and not after `now`.
+- `purgeMessages` is missing for `Purge`, or present for any other action.
+- `deleteMessageSeconds` is present and the action is not `Ban`, or it is outside `0` to `MAX_DELETE_MESSAGE_SECONDS`.
+
+Tests: one case for each rule, and a valid request for each kind (a permanent `Ban`, a temporary `Ban`, a `Mute` with `endsAt`, a `Repel` without `endsAt`, a `Kick`, and a `Purge` with `purgeMessages`).
+
+### 7.11 `moderation-logs.ts`: log entries
+
+```ts
+export type ModerationLogEntry = {
+  record: ModerationHistory;
+  endedRecord: Moderation | null;
+  detail: string | null;
+};
+
+export const buildModerationLogEmbed = (
+  entry: ModerationLogEntry,
+  botUserId: string
+): EmbedBuilder;
+
+export const sendModerationLog = (entry: ModerationLogEntry): Promise<void>;
+```
+
+- `buildModerationLogEmbed` is pure. The title is `Case #<caseNumber>: <logTitle>`, and the title and colour come from `moderationActionDefinitions[record.action]`. The fields are Target (`<@id>`), Moderator (`<@id>`, or `Automatic` when the moderator is the bot), Reason (verbatim), and Ends (`<t:unix:R>`, only when `endsAt` is set). When `detail` is set, a Details field shows it. When `endedRecord` is set, a field "Ended" names the ended action, its moderator, and when it started (`<t:unix:f>`).
+- `sendModerationLog` posts the embed to `channelIds.repelLogs` when the action is `Repel`, and to `channelIds.modLogs` for every other action, both from `src/constants/channels.ts` (epic decision 17). Only `commit` calls it.
+
+Tests: a permanent `Ban` has no Ends field. A temporary `Mute` shows Ends. A revoke with `endedRecord` shows the Ended field. A bot-moderated record shows `Automatic`. The title and colour match the definition, and the reason is shown unchanged. A `Purge` entry shows its detail.
+
+### 7.12 `commit`: the single write path
+
+`commit` is the only function that writes history rows, changes active rows, re-arms the timer and sends a log entry. `apply`, expiry and `handleExternalBan` all call it, so every history row is logged the same way.
+
+```ts
+type HistoryDraft = Omit<ModerationHistory, 'caseNumber' | 'createdAt'>;
+
+type ActiveChanges = {
+  add?: Moderation;
+  replaces?: Moderation[];
+  end?: Moderation;
+};
+
+commit(draft: HistoryDraft, changes?: ActiveChanges, detail?: string): Promise<ModerationHistory>
+```
+
+1. Build the `ModerationHistory` row from the draft, with `caseNumber = ModerationStore.nextCaseNumber()` and `createdAt = new Date()`.
+2. Enqueue `insertHistory`. The history row goes first, so a crash never leaves an active row without its history.
+3. For each record in `replaces`, call `ModerationStore.remove` and enqueue `deleteActive`. No history row is written for these, because the new row replaces them.
+4. If `end` is set, call `ModerationStore.remove(end.id)` and enqueue `deleteActive`.
+5. If `add` is set, call `ModerationStore.add(add)` and enqueue `upsertActive`.
+6. Call `rearm()`.
+7. Call `sendModerationLog({ record, endedRecord: changes?.end ?? null, detail: detail ?? null })`. An error is caught and logged with the `moderation` logger. It does not reject `commit`, because the history row and the active-row changes are already queued.
+8. Return the history record.
+
+Each `commit` writes at most one history row and sends at most one log entry.
+
+### 7.13 `events.ts`
+
+```ts
+export const guildBanAddEvent = createEvent(
+  { name: Events.GuildBanAdd },
+  async (ban) => ModerationService.handleExternalBan('Ban', ban.user.id)
+);
+
 export const guildBanRemoveEvent = createEvent(
   { name: Events.GuildBanRemove },
-  async (ban) => SanctionService.handleExternalUnban(ban.user.id)
+  async (ban) => ModerationService.handleExternalBan('Unban', ban.user.id)
 );
 ```
 
-An unban made by the bot also fires this event. By then the store has already released the sanction, so the call does nothing.
+### 7.14 `ready/index.ts`
 
-### 7.8 `ready/index.ts`
-
-Add `await SanctionService.initialize(guild)` after `resolveChannels(guild)`, wrapped in try/catch with a `moderation` logger, matching the other initializers.
+Add `await ModerationService.initialize(guild)` after `resolveChannels(guild)`. Wrap it in try/catch with the `moderation` logger, matching the other initializers.
 
 ## 8. Tests
 
-- `sanction-store.test.ts`:
-  - `add` supersedes the active sanction of the same type and leaves the other type alone;
-  - `listDue` covers the boundary (`releaseAt === now` is due) and permanent bans, which are never due;
-  - `nextReleaseAt` picks the earliest date;
-  - `release` throws on an unknown or already released ID;
-  - `markSynced` drops released sanctions;
-  - the `releasing` guard works.
-- `schedule.test.ts`: `computeTimerDelay` returns `null` with no sanctions, `0` for a past date, the exact delay for a near date, and `MAX_TIMER_DELAY` for a 30-day ban.
-- The service and repository have no unit tests: they wrap Discord and Prisma calls, and the logic worth testing lives in the pure modules. They are covered by manual verification (section 9).
+- `action-definitions.test.ts`: every action has exactly one definition, `getRevocableActions` returns `['Ban']` for `Unban` and `['Mute', 'Repel']` for `Unmute`, and `shouldRemoveMuteRole` returns `true` for zero other rows and `false` for one or more.
+- `request-validation.test.ts`: one case for each rule in section 7.10, and a valid request for each kind.
+- `moderation-logs.test.ts`: the cases listed in section 7.11.
+- `ban-audit.test.ts`: `pickBanAuditEntry` returns the newest matching entry, skips entries for other targets, and returns `null` when none match.
+- `moderation-store.test.ts`:
+  - `findActive` filters by target and action;
+  - `listDue` includes `endsAt === now`, excludes releasing rows, and respects `nextAttemptAt`;
+  - `nextDueAt` returns the earliest effective due time;
+  - `remove` throws on an unknown ID;
+  - `deferRetry` moves the due time forward;
+  - the releasing guard works;
+  - `nextCaseNumber` continues from `seedCaseNumbers` and never repeats.
+- `schedule.test.ts`: `null` with no rows, `0` for a past due time, the exact delay for a near due time, and `MAX_TIMER_DELAY` for a due time 30 days away.
+- `moderation-history-filter.test.ts`: each filter maps to its condition, `caseNumber` is an exact match, `from` and `to` form a half-open range, an empty filter produces an empty `where`, and `take` is clamped.
+- The service, repository and handlers have no unit tests. They wrap Discord and Prisma calls, and their logic is in the pure modules above. They are covered by the manual checks in section 9.
 
 ## 9. Verification
 
-1. `pnpm migrate:dev`, `pnpm prisma:generate`, `pnpm typecheck`, `pnpm lint`, `pnpm fmt:check`, `pnpm test`.
-2. In a test guild, from a temporary debug script or REPL, call `SanctionService.ban` with a 1-minute duration. The user is banned, a row appears with `releasedAt` null, and about a minute later the user is unbanned, `releasedAt` is set, and a log entry is posted.
-3. Ban for 2 minutes, stop the bot, wait 3 minutes, start it. The user is unbanned during startup.
-4. Ban for 1 hour, then unban in the Discord UI. The row's `releasedAt` is set.
-5. Make `SanctionRepository.save` throw (temporary local change), then ban. The ban still applies and the error is logged. Revert the change; within a minute the row is persisted.
+1. `pnpm migrate:dev` (name `add_moderation`), `pnpm prisma:generate`, `pnpm typecheck`, `pnpm lint`, `pnpm fmt:check`, `pnpm test`.
+2. Dynamic check: add a temporary value to `ModerationAction` and confirm that `pnpm typecheck` fails until both `moderationActionDefinitions` and the `apply` switch have a `case` for it. Revert it.
+3. In a test guild, with a temporary debug script that is not committed:
+   - `apply('Ban', { endsAt: now + 1 min })`: the user is banned, a `moderation` row exists, and about a minute later the user is unbanned, the row is gone, and an `Unban` row with `${id}:revoke` exists.
+   - Ban for 2 minutes, stop the bot, wait 3 minutes, start it. The user is unbanned during startup.
+   - Ban for 1 hour, then unban in the Discord UI. An `Unban` row is written and the active row is removed.
+   - Temporary Ban, then permanent Ban. The timer does not unban the user later.
+   - `apply('Mute', { endsAt })` adds the role. At expiry the role is removed, and the revoke row is written.
+   - Start the bot with `MUTE_ROLE_ID` unset: startup fails with an env error.
+   - Mute on a member who has left: the expiry gets 10007, treats it as success, and writes the revoke row.
+   - `Mute` then `Repel` with `endsAt` on the same user: both rows are active, the role stays until the last of them ends, and then it is removed. Each row gets its own revoke row.
+   - `Mute`, then `apply('Unmute')`: the role is removed, and one `Unmute` revoke row ends the `Mute`. A `Repel` that is still active is ended too.
+   - Remove `ViewAuditLog` from the bot in a test guild: an external ban is logged as a warning and no row is written.
+   - Ban someone from the Discord UI, then unban them from the UI: one `Ban` row and one `Unban` row, both with the moderator from the audit log.
+   - `/softban` produces one `Softban` history row. Its gateway `Ban` and `Unban` events write no rows and no warning.
+   - `/softban` on a user with an active temporary `/ban` (and on one banned from the Discord UI): the command reports that the user is already banned. The ban stays in place, and no row is written.
+   - `/unmute` produces one history row, with no extra rows from the gateway events.
+   - `fetchAuditLogs` returns the executor and reason for a ban made in the UI. Confirm this before relying on it.
+   - Make the repository's `upsertActive` throw (temporary local change), then apply a Mute. Discord is updated, the error is logged, and the row is written after the change is reverted and within `SYNC_RETRY_INTERVAL`.
+   - Every history row above posts exactly one embed to its log channel (`repelLogs` for `Repel`, `modLogs` otherwise). With the log channel missing or the post failing, the history row is still written, and the error is logged.
+   - `apply('Purge', { purgeMessages })` in a test channel: one `Purge` history row and one embed in the mod-logs channel. With `purgeMessages` throwing, no row and no embed are written, and the error reaches the caller.
+   - `apply` with an invalid request (for example, `Mute` with no `endsAt`, `Kick` with an `endsAt`, or a 513-character reason) throws before any Discord call.
+4. `getHistory` filters by moderator, by target, by case number, and by a date range, and returns newest first.
 
 ## 10. Out of scope
 
-Commands (item 3), purge (item 2), the repel migration (item 4), message logging (item 5), recording bans made outside the bot (epic open question 7), case numbers and `modlogs`, and moving spam detection's timeouts onto the service.
+Commands (item 3), the deletion engine and `/purge` (item 2), the repel migration (item 4), message logging (separate feature), moving spam detection's timeouts onto the service, and changes to the ban buttons. Moderation log posts are in scope for this item, because `commit` sends them.
 
 ## 11. Risks
 
-- **Superseding races:** two bans for the same user at almost the same time. Discord sees two ban calls, which is harmless. The store keeps the later one active and marks the earlier one superseded, so both rows end up consistent.
-- **Unsynced data lost on crash:** if the process dies before a failed write is retried, the sanction is lost from the DB. The Discord ban still stands, but it would not be lifted automatically. This is accepted as the trade-off of write-behind sync. The retry interval keeps the window small.
-- **Clock skew or long sleeps:** the timer re-checks `listDue(Date.now())` when it fires, so a late wake-up still releases the right sanctions.
-- **Bot role hierarchy:** the bot cannot ban or unban above its own role. Callers check this first (item 3); the service surfaces the Discord error.
+- **Softban unban failure.** If the unban step fails after the ban succeeds, the user stays banned and no history row is written. The error reaches the command, which tells the moderator to unban manually. That manual unban is then recorded from the audit log, with the moderator as the executor.
+- **Audit log lag or gaps.** The audit entry can appear a little after the gateway event. `fetchBanAuditEntry` retries, but if the entry never appears, the external ban or unban is logged as a warning and not recorded.
+- **Missing `ViewAuditLog` permission.** Without it, external bans and unbans are not recorded. The bot should log a clear warning at startup when it lacks the permission.
+- **Mute role above the bot's highest role.** `addRole` and `removeRole` fail with a permissions error. The command reports the error, and no row is written.
+- **Crash between writes.** The write order (history first) means a crash never leaves an active row without its history. A crash after a revoke row but before the active row delete is repaired at startup: the row is due, the Discord call gets 10026 or 10007, and the deterministic revoke ID upserts to the same row.
+- **Concurrent applies on the same target.** Discord calls are async, but store updates run after the await in one synchronous block. The second apply therefore sees the first row and supersedes it, with no interleaving in memory.
