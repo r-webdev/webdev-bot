@@ -50,3 +50,34 @@ export const recordActivity = async (
     data: { lastActivityAt: date },
   });
 };
+
+// Retention is 4 months: the monthly evaluation looks at the last 3 calendar
+// months, so 4 months of data (current + 3 previous) is the minimum needed.
+export const ACTIVITY_RETENTION_MONTHS = 4;
+
+export const activityRetentionCutoff = (now: Date): string => {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+  const day = now.getUTCDate();
+  // Anchor on the 1st to avoid day-overflow when the target month is shorter.
+  const target = new Date(Date.UTC(year, month - ACTIVITY_RETENTION_MONTHS, 1));
+  const lastDayOfTarget = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  const cutoff = new Date(
+    Date.UTC(
+      target.getUTCFullYear(),
+      target.getUTCMonth(),
+      Math.min(day, lastDayOfTarget)
+    )
+  );
+  return utcDayOf(cutoff);
+};
+
+export const deleteExpiredActivityDays = async (now: Date): Promise<number> => {
+  const cutoff = activityRetentionCutoff(now);
+  const result = await prisma.activityDay.deleteMany({
+    where: { date: { lt: cutoff } },
+  });
+  return result.count;
+};

@@ -6,8 +6,13 @@ import { describe, it } from 'node:test';
 // variables that are not already set, so these values win over .env files.
 process.env.MODERATORS_ROLE_IDS = 'mod-role-id';
 
-const { utcDayOf, activeDaysInMonth, meetsMonthlyActivity } =
-  await import('./activity.js');
+const {
+  utcDayOf,
+  activeDaysInMonth,
+  meetsMonthlyActivity,
+  activityRetentionCutoff,
+  ACTIVITY_RETENTION_MONTHS,
+} = await import('./activity.js');
 
 // Build a list of YYYY-MM-DD strings for every day in the given month.
 const daysInMonth = (year: number, month: number): string[] => {
@@ -113,5 +118,32 @@ void describe('meetsMonthlyActivity', () => {
   void it('returns false when there are no activity days at all', () => {
     const now = new Date('2025-04-15T12:00:00Z');
     assert.equal(meetsMonthlyActivity([], now, 12), false);
+  });
+});
+
+void describe('activityRetentionCutoff', () => {
+  void it('is 4 months before now', () => {
+    assert.equal(ACTIVITY_RETENTION_MONTHS, 4);
+    // 2026-12-15 minus 4 months = 2026-08-15
+    assert.equal(
+      activityRetentionCutoff(new Date('2026-12-15T12:00:00Z')),
+      '2026-08-15'
+    );
+  });
+
+  void it('crosses the year boundary correctly', () => {
+    // 2025-02-10 minus 4 months = 2024-10-10
+    assert.equal(
+      activityRetentionCutoff(new Date('2025-02-10T00:00:00Z')),
+      '2024-10-10'
+    );
+  });
+
+  void it('handles month-end dates', () => {
+    // 2026-03-31 minus 4 months = 2025-11-30 (Date.UTC clamps the day)
+    assert.equal(
+      activityRetentionCutoff(new Date('2026-03-31T12:00:00Z')),
+      '2025-11-30'
+    );
   });
 });

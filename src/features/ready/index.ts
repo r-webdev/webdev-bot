@@ -3,6 +3,7 @@ import { createEvent } from '@/common/events/create-event.js';
 import { resolveChannels } from '@/constants/channels.js';
 import { config } from '@/env.js';
 import { initializeAdventScheduler } from '@/features/advent-of-code/advent-scheduler.js';
+import { initializeActivityRetentionScheduler } from '@/features/onboarding/activity-events.js';
 import { initializeShowcaseDigestScheduler } from '@/features/showcase-digest/triggers.js';
 import { fetchAndCachePublicChannelsMessages } from '@/util/channel-prefetch.js';
 import { syncGuidesToChannel } from '@/util/post-guides.js';
@@ -84,6 +85,12 @@ export const readyEvent = createEvent(
         'Failed to initialize showcase digest scheduler:',
         error
       );
+    }
+
+    try {
+      initializeActivityRetentionScheduler();
+    } catch (error) {
+      logger.error('Failed to initialize activity retention scheduler:', error);
     }
 
     // Make sure all channels in the archived category are properly archived on startup
