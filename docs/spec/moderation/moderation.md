@@ -2,7 +2,7 @@
 
 - **Epic issue:** TBD (child issues: one per item below)
 - **Item specs:** `docs/spec/moderation/moderation.item-<n>.md`
-- **Status:** draft — open questions in section 8 need a maintainer decision
+- **Status:** draft
 
 ## 1. Goal
 
@@ -13,20 +13,20 @@ In scope:
 1. The actions `Ban`, `Unban`, `Mute`, `Unmute`, `Kick`, `Warn`, `Softban` and `Repel`, all applied through `ModerationService`. `Mute` adds the mute role.
 2. Automatically reverting temporary actions when they end (`Ban` → `Unban`, `Mute` and `Repel` → `Unmute`), including after a restart.
 3. `/purge`, which deletes a user's messages across the **whole** server by default, and can narrow them by text, links or images.
-4. A history of every action and every revoke, filterable by moderator, target, case number and date. It also records bans and unbans made outside the bot, from the audit log.
+4. A history of every action and every revoke, filterable by moderator, target, case number and date. It also records bans and unbans made outside the bot, from the audit log. A mistaken action can be soft-deleted with `/delete-case`, which hides its revoke row too. The rows are kept for audit.
 5. Moving `/repel` onto the moderation suite, so repel uses moderation and moderation does not depend on repel. `/repel` is an assistant command with an optional mute. It is not a purge.
 
 Out of scope for this epic: automod (spam detection stays where it is) and message logging (a separate feature).
 
 ## 2. How Dyno does it (reference behaviour)
 
-| Feature  | Dyno behaviour                                                                                                                       | Our approach                                                                                                                                                                                                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Ban      | `ban <user> [duration] <reason>`; a duration makes it temporary. Dyno DMs the user before banning and posts an entry to the mod log. | `/ban user reason [duration] [delete_messages] [dm_user]`. The option names match the strings our ban buttons already produce (`/ban user:<id> reason:<label> duration:30d`), so those copy-paste commands start working with our bot.                                                           |
-| Temp ban | Dyno stores the expiry and unbans when it is reached.                                                                                | `ModerationService` (item 1): in-memory schedule, persisted via Prisma, reconciled on startup.                                                                                                                                                                                                   |
-| Softban  | Ban, which removes recent messages, then unban right away. Used for hacked accounts.                                                 | `/softban user reason`. Uses Discord's `deleteMessageSeconds` on the ban, then unbans. Written to history as one `Softban` row, with no pending revoke. Refused if the target is already banned, because the unban would lift that ban.                                                          |
-| Unban    | `unban <user> [reason]`.                                                                                                             | `/unban user [reason]`. Removes the active `Moderation` row, if any, and writes an `Unban` history row.                                                                                                                                                                                          |
-| Purge    | `purge <count>` with filters (user, bots, links, images, matching text), **per channel**.                                            | `/purge user [look_back] [scope] [channel] [contains] [links] [images]` (item 2), backed by the server-wide deletion engine, which covers every text channel, thread and voice-text channel the bot can read. It is applied as a `Purge` action, so it writes one history row and one log entry. |
+| Feature  | Dyno behaviour                                                                                                                       | Our approach                                                                                                                                                                                                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ban      | `ban <user> [duration] <reason>`; a duration makes it temporary. Dyno DMs the user before banning and posts an entry to the mod log. | `/ban user reason [duration] [delete_messages] [dm_user]`. The option names match the strings our ban buttons already produce (`/ban user:<id> reason:<label> duration:30d`), so those copy-paste commands start working with our bot.                                                                    |
+| Temp ban | Dyno stores the expiry and unbans when it is reached.                                                                                | `ModerationService` (item 1): in-memory schedule, persisted via Prisma, reconciled on startup.                                                                                                                                                                                                            |
+| Softban  | Ban, which removes recent messages, then unban right away. Used for hacked accounts.                                                 | `/softban user reason`. Uses Discord's `deleteMessageSeconds` on the ban, then unbans. Written to history as one `Softban` row, with no pending revoke. Refused if the target is already banned, because the unban would lift that ban.                                                                   |
+| Unban    | `unban <user> [reason]`.                                                                                                             | `/unban user [reason]`. Removes the active `Moderation` row, if any, and writes an `Unban` history row.                                                                                                                                                                                                   |
+| Purge    | `purge <count>` with filters (user, bots, links, images, matching text), **per channel**.                                            | `/purge user [look_back] [scope] [channel] [contains] [links] [images]` (item 3), backed by the server-wide deletion engine (item 2), which covers every text channel, thread and voice-text channel the bot can read. It is applied as a `Purge` action, so it writes one history row and one log entry. |
 
 Discord constraints that shape the design:
 
@@ -34,7 +34,6 @@ Discord constraints that shape the design:
 - **Bulk delete** accepts at most 100 messages per call, and only messages younger than 14 days. Older messages have to be deleted one at a time.
 - **Mutes are a role.** `Mute` and `Repel` add the `MUTE_ROLE_ID` role. Moderation never uses Discord's native timeout, so the 28-day cap does not apply. Discord does not remove the role when a mute ends, so the bot does. It needs `ManageRoles`, and the mute role must sit below the bot's highest role.
 - **Ban moderators are only in the audit log.** `GuildBanAdd` and `GuildBanRemove` carry no moderator or reason. The bot reads `MemberBanAdd` and `MemberBanRemove` audit entries, which needs `ViewAuditLog`.
-- **`setTimeout` overflows above 2^31−1 ms (about 24.8 days).** A 30-day ban timer has to be clamped and checked again when it fires.
 
 ## 3. Current state
 
@@ -47,14 +46,13 @@ Discord constraints that shape the design:
 
 ```
 src/features/moderation/
-  moderation-service.ts       item 1  ModerationService: apply(), history, revoke scheduler, DB sync
+  moderation-service.ts       item 1  ModerationService: apply(), history, expiry sweep, DB sync
   moderation-store.ts         item 1  in-memory store of active reversible actions (pure)
   moderation-repository.ts    item 1  Prisma reads and writes for Moderation and ModerationHistory
   handlers.ts                 item 1  Discord effect of each action
   action-definitions.ts       item 1  per-action definitions: revocation, expiry, log text (pure)
   message-deletion/           item 2  deleteUserMessages(): server-wide message deletion engine, shared by /purge and /repel
-  purge/                      item 2  /purge command and pure purge-filter.ts: thin wrapper over deleteUserMessages()
-  commands/                   item 3  /ban /unban /softban /mute /unmute /kick /warn
+  commands/                   item 3  /ban /unban /softban /mute /unmute /kick /warn /purge /delete-case, and read-only /modlogs
 src/features/repel/           item 4  thin command: ModerationService.apply('Repel') + deleteUserMessages
 ```
 
@@ -119,12 +117,12 @@ model ModerationHistory {
 
 ### Storage estimate
 
-Measured on SQLite with the tables and indexes above, 100,000 history rows, after `VACUUM`:
+Measured on SQLite with the current `ModerationHistory` columns (including `caseNumber`, `moderationId`, `endsAt` and the three `deleted*` columns, which are null) and the indexes above, 100,000 history rows, after `VACUUM`:
 
 | Reason length | File size | Per history row |
 | ------------- | --------- | --------------- |
-| ~60 chars     | 30.4 MiB  | ~319 B          |
-| 512 chars     | 80.2 MiB  | ~840 B          |
+| ~60 chars     | 33.0 MiB  | ~346 B          |
+| 512 chars     | 80.6 MiB  | ~845 B          |
 
 The active `Moderation` table holds only pending temporary actions, so it stays small. 1,000 active rows add well under 1 MB.
 
@@ -132,14 +130,15 @@ Projection, assuming about 1.5 history rows per action. Instant actions write on
 
 | Actions per day | Rows per year | Storage per year (~0.35 KB/row) | Storage per year (~0.85 KB/row) |
 | --------------- | ------------- | ------------------------------- | ------------------------------- |
-| 5               | ~2,700        | ~1 MB                           | ~2.3 MB                         |
-| 50              | ~27,000       | ~10 MB                          | ~23 MB                          |
-| 500             | ~274,000      | ~96 MB                          | ~233 MB                         |
+| 5               | ~2,700        | ~0.9 MB                         | ~2.3 MB                         |
+| 50              | ~27,000       | ~9.5 MB                         | ~23 MB                          |
+| 500             | ~274,000      | ~95 MB                          | ~231 MB                         |
 
-- Ten years at 50 actions per day is roughly 100–230 MB.
+- Ten years at 50 actions per day is roughly 95–230 MB.
 - Backups multiply the footprint by the number of retained copies.
 - `reason` is capped at 512 characters (decision 18), the Discord audit-log limit. The 512-character column is the worst case.
 - Query speed at millions of rows has not been measured. The listed filters are indexed.
+- Soft-deleted rows (decision 19) still take their full space. Deletion adds three short fields to a row, so it does not shrink the table.
 
 ## 6. Items
 
@@ -152,24 +151,22 @@ Spec: `moderation.item-1.md`.
 - `Moderation` and `ModerationHistory` tables, the `ModerationAction` enum, and the migration.
 - `ModerationService.apply(action, input)`: the single entry point. A `switch` over `ModerationAction` dispatches to one handler per action, with an exhaustive `never` check, so an action without a case fails to compile.
 - Handlers for all nine actions. Applying Ban, Unban, Mute, Unmute or Kick calls Discord. `Mute` and `Repel` with an `endsAt` add the mute role. A Repel without one is recorded in history only. When a mute ends, the role is removed unless another mute is still active for the target (locked decisions 9 and 15). Softban is a ban followed by an unban. Warn has no Discord effect; its DM is sent by the command. Purge runs the deletion that `/purge` passes in as `purgeMessages`, then writes one history row.
-- Revoke scheduler: in-memory timers for `endsAt`, clamped to `2^31 - 1` ms. Hydrated from `Moderation` on startup. Overdue rows are revoked at startup.
-- Write-behind persistence: memory and timers are updated first, then the DB. Failed writes are queued and retried.
+- Expiry sweep: an in-memory `setInterval` every 60 seconds checks the active rows for `endsAt` (and retry times). A temporary action is revoked on the first sweep at or after `endsAt`, so it can be up to a minute late. Active rows are loaded from `Moderation` on startup, and overdue rows are revoked before the sweep starts.
+- Write-behind persistence: memory is updated first, then the DB. Failed writes are queued and retried.
 - `GuildBanAdd` and `GuildBanRemove` listeners: record bans and unbans made outside the bot, with the moderator and reason from the audit log (locked decision 14).
 - History queries filter `ModerationHistory` by `moderatorId`, `targetId`, `caseNumber` and a date range. Every history row gets a case number.
+- `deleteCase({ caseNumber, moderatorId, reason })`: soft-deletes a mistaken action (decision 19), which is the case and its linked revoke row. It refuses an active temporary action, and it does not undo the Discord effect.
 
-**Acceptance:** `apply('Ban', { endsAt })` writes a `Moderation` row and a `Ban` history row. At `endsAt`, the service runs the Unban handler, deletes the row, and writes an `Unban` history row linked by `moderationId`. The same happens after a restart if `endsAt` passed while the bot was down. A history query filters by moderator, target, case number and date range.
+**Acceptance:** `apply('Ban', { endsAt })` writes a `Moderation` row and a `Ban` history row. On the first sweep at or after `endsAt`, the service runs the Unban handler, deletes the row, and writes an `Unban` history row linked by `moderationId`. The same happens after a restart if `endsAt` passed while the bot was down. A history query filters by moderator, target, case number and date range.
 
-### Item 2 — Server-wide message deletion engine and `/purge`
+### Item 2 — Server-wide message deletion engine
 
 - `deleteUserMessages({ guild, userId, lookBack, scope, channelIds?, filter? })` returns `{ deleted, failedChannels, deletedMessages }` (the same shape repel logs today).
 - **Default scope is `all`**: every text-based channel the bot can view and manage, meaning `GuildText`, `GuildAnnouncement`, voice and stage text chat, plus active threads from `guild.channels.fetchActiveThreads()`, including forum posts. Other scopes: `public` (the current `getPublicChannels` behaviour), `current` (one channel) and an explicit channel list.
 - Messages are fetched from the API, not just the cache. Each channel is paged with `messages.fetch({ after: SnowflakeUtil.generate({ timestamp: cutoff }), limit: 100 })`, so only messages inside the lookback window are pulled.
 - Messages younger than 14 days are removed with `bulkDelete`; older ones with `message.delete()`. Channels run with limited concurrency (5 at a time) to stay inside rate limits. If one channel fails, the others continue and the failure is reported.
 - Deleted message IDs are removed from `cachedMessages`, as spam detection does today.
-- `/purge user [look_back] [scope] [channel] [contains] [links] [images]`, restricted to members with `ManageMessages`, with a capped lookback (open question 1). It calls `ModerationService.apply('Purge', { ..., purgeMessages })`, where `purgeMessages` runs `deleteUserMessages` with the chosen scope and filters.
-- **Filters** (`purge/purge-filter.ts`, pure and tested): `contains` is a case-insensitive substring match on the content. `links` matches an `http://` or `https://` URL in the content or in an embed. `images` matches an attachment with an `image/*` content type, or an embed with an image or thumbnail. Every filter that is set must match, and unset filters match everything. Dyno's `bots` filter is not included, because `/purge` targets one user.
-
-**Acceptance:** `/purge user` removes the user's messages from a thread, a forum post, a staff-only channel and an uncached message. With `scope: current`, only the current channel is touched. With `contains` and `images` both set, only messages that match both are removed.
+  **Acceptance:** `deleteUserMessages` removes a user's messages from a thread, a forum post, a staff-only channel and an uncached message. With `scope: current`, only the current channel is touched.
 
 ### Item 3 — Moderation commands
 
@@ -182,12 +179,16 @@ Each command is a thin wrapper over `ModerationService.apply`. Permission checks
 - `/unmute user [reason]` → `Unmute`.
 - `/kick user reason [dm_user]` → `Kick`.
 - `/warn user reason` → `Warn`. Sends a DM. No Discord effect.
-- `/modlogs user [moderator] [action] [from] [to]`, or `/modlogs case:<n>`: a read-only lookup over `ModerationHistory`. Requires `ModerateMembers`. It makes no Discord call. Results are newest first, 10 per page, with `page` to move through them. `from` and `to` are `YYYY-MM-DD` dates in UTC, and `to` is exclusive. A case lookup returns one row.
+- `/purge user [look_back] [scope] [channel] [contains] [links] [images]`, restricted to members with `ManageMessages`, with a lookback of up to 7 days and a default of 24 h (locked decision 20). It calls `ModerationService.apply('Purge', { ..., purgeMessages })`, where `purgeMessages` runs `deleteUserMessages` (item 2) with the chosen scope and filters.
+- **Filters** (`commands/purge-filter.ts`, pure and tested): `contains` is a case-insensitive substring match on the content. `links` matches an `http://` or `https://` URL in the content or in an embed. `images` matches an attachment with an `image/*` content type, or an embed with an image or thumbnail. Every filter that is set must match, and unset filters match everything. Dyno's `bots` filter is not included, because `/purge` targets one user.
+- `/modlogs user [moderator] [action] [from] [to]`, or `/modlogs case:<n>`: a read-only lookup over `ModerationHistory`. Requires `ModerateMembers`. It makes no Discord call. Results are newest first, 10 per page, with `page` to move through them. `from` and `to` are `YYYY-MM-DD` dates in UTC, and `to` is exclusive. A case lookup returns one row, and it includes soft-deleted rows, marked with who deleted them, when, and why. User lookups hide them.
+- `/delete-case case:<n> reason:<text>`: soft-deletes a mistaken action (decision 19). It hides the case and its linked revoke row, if there is one. Restricted to moderators. Posts one log entry, routed by the case's action.
+
 - `duration` is parsed by a pure, tested parser that accepts `30m`, `12h`, `7d`, `2w`.
 - Each action posts a log entry. `Repel` posts to `config.channelIds.repelLogs`, and every other action posts to `config.channelIds.modLogs` (decision 17).
 - The ban buttons are unchanged. Their command strings now resolve to our commands. Having the buttons run the ban directly is a follow-up.
 
-**Acceptance:** `/ban ... duration:1h` creates an active `Moderation` row, and the user is unbanned an hour later with an `Unban` history row. `/mute` expiry writes an `Unmute` history row and removes the role. `/warn` writes a history row only. The command strings from the ban buttons run as-is.
+**Acceptance:** `/ban ... duration:1h` creates an active `Moderation` row, and the user is unbanned an hour later with an `Unban` history row. `/mute` expiry writes an `Unmute` history row and removes the role. `/warn` writes a history row only. The command strings from the ban buttons run as-is. `/purge user` removes a user's messages from a thread, a forum post, a staff-only channel and an uncached message. With `scope: current`, only the current channel is touched. With `contains` and `images` both set, only messages that match both are removed.
 
 ### Item 4 — Move repel onto the moderation suite
 
@@ -203,8 +204,8 @@ Each command is a thin wrapper over `ModerationService.apply`. Permission checks
 
 ## 7. Locked decisions
 
-1. **Memory holds runtime state; the DB makes it durable.** Every read at runtime comes from memory. Writes update memory and arm the scheduler first, then persist to the DB. If a DB write fails, the record is queued and retried. On startup, memory is filled from the DB before the scheduler starts.
-2. **Two tables.** `Moderation` holds active reversible actions and its row is deleted on revoke. `ModerationHistory` is append-only and holds every apply and every revoke. Permanent bans have no active row, only history.
+1. **Memory holds runtime state; the DB makes it durable.** Every read at runtime comes from memory. Writes update memory first, then persist to the DB. If a DB write fails, the record is queued and retried. On startup, memory is filled from the DB before the expiry sweep starts.
+2. **Two tables.** `Moderation` holds active reversible actions and its row is deleted on revoke. `ModerationHistory` is append-only, apart from the soft-delete fields (decision 19), and holds every apply and every revoke. Permanent bans have no active row, only history.
 3. **Ban-time message removal uses Discord's `deleteMessageSeconds`**, not our deletion engine. Our engine (`deleteUserMessages`) is for `/repel` and `/purge`.
 4. **Moderation never imports from repel.** Repel becomes a consumer of moderation.
 5. **The default scope of `/purge` and `/repel` is the whole server.** Narrower scopes have to be chosen explicitly.
@@ -221,7 +222,5 @@ Each command is a thin wrapper over `ModerationService.apply`. Permission checks
 16. **`/purge` is a `Purge` action.** Its message deletion is passed to `apply` as `purgeMessages`, so each `/purge` writes one `Purge` history row and one log entry, like every other action. The word purge still means `/purge` only (decision 11).
 17. **Log channels depend on the action.** `Repel` entries stay in `repelLogs`, which assistants use. Every other action goes to a new `modLogs` channel, configured with `MOD_LOGS_CHANNEL_ID`. Both are required.
 18. **Reasons are capped at 512 characters**, the Discord audit-log limit. An empty reason is rejected.
-
-## 8. Open questions
-
-1. **`/purge` lookback cap.** Repel allows up to 3 h. Recommendation for `/purge`: up to 24 h by default and 7 days at most.
+19. **Mistaken actions are soft-deleted.** `/delete-case case:<n> reason:<text>` sets `deletedAt`, `deletedById` and `deleteReason` on the case and on its linked revoke row, if it has one, so a temporary ban and its automatic unban disappear together. The rows are kept, so the case numbers are never reused and the deletion is auditable. Deleted rows are hidden from `/modlogs` and history queries, and only a case lookup shows them. An action that is still active cannot be deleted, so it must be ended first with `/unban` or `/unmute`. Deleting a case does not undo its Discord effect. Its log entry says so.
+20. **`/purge` lookback is 24 h by default and 7 days at most.**
