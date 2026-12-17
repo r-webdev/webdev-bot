@@ -1,3 +1,7 @@
+import { createEvent } from '@/common/events/create-event.js';
+import { prisma } from '@/db/prisma.js';
+import { config } from '@/env.js';
+import { createLogger } from '@/util/logger.js';
 import {
   Events,
   type Message,
@@ -5,10 +9,6 @@ import {
   type VoiceState,
 } from 'discord.js';
 import * as cron from 'node-cron';
-import { createEvent } from '@/common/events/create-event.js';
-import { prisma } from '@/db/prisma.js';
-import { config } from '@/env.js';
-import { createLogger } from '@/util/logger.js';
 import { deleteExpiredActivityDays, recordActivity } from './activity.js';
 import { isExemptFromLevels } from './exemptions.js';
 
@@ -23,9 +23,6 @@ const isDormant = async (userId: string): Promise<boolean> => {
 };
 
 const shouldRecord = async (userId: string, bot: boolean): Promise<boolean> => {
-  if (!config.onboarding.enabled) {
-    return false;
-  }
   if (bot) {
     return false;
   }
@@ -37,6 +34,9 @@ export const messageCreateActivityEvent = createEvent(
     name: Events.MessageCreate,
   },
   async (message: Message) => {
+    if (!config.onboarding.enabled) {
+      return;
+    }
     if (!message.inGuild() || message.author.bot) {
       return;
     }
@@ -52,6 +52,9 @@ export const threadCreateActivityEvent = createEvent(
     name: Events.ThreadCreate,
   },
   async (thread: ThreadChannel, newlyCreated: boolean) => {
+    if (!config.onboarding.enabled) {
+      return;
+    }
     if (!newlyCreated) {
       return;
     }
@@ -75,6 +78,9 @@ export const voiceStateUpdateActivityEvent = createEvent(
     name: Events.VoiceStateUpdate,
   },
   async (oldState: VoiceState, newState: VoiceState) => {
+    if (!config.onboarding.enabled) {
+      return;
+    }
     if (oldState.channelId !== null || newState.channelId === null) {
       return;
     }
