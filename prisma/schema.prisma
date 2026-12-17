@@ -92,3 +92,13 @@ model MemberProgress {
 
   @@map("member_progress")
 }
+
+// One activity day per member per UTC day. The date is a YYYY-MM-DD string
+// so day keys and month grouping stay simple in SQLite.
+model ActivityDay {
+  userId String
+  date   String
+
+  @@id([userId, date])
+  @@map("activity_days")
+}
