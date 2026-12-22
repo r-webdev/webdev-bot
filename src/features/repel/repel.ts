@@ -12,6 +12,7 @@ import {
   type TextChannel,
   TextDisplayBuilder,
   type User,
+  userMention,
 } from 'discord.js';
 import { isUserInServer } from '@/util/member.js';
 import { createSlashCommand } from '../../common/commands/create-commands.js';
@@ -89,7 +90,10 @@ const getTargetFromInteraction = async (
     return targetFromOption;
   }
   try {
-    target = await interaction.guild.members.fetch(targetFromOption.id);
+    target = await interaction.guild.members.fetch({
+      user: targetFromOption.id,
+      force: true,
+    });
   } catch (error) {
     logger.error('Error fetching target as guild member:', error);
     target = targetFromOption;
@@ -293,6 +297,29 @@ const RepelOptions = {
   DM_USER: 'dm_user',
 } as const;
 
+const repelsInProgress = new Set<string>();
+
+const withRepelTargetLock =
+  (
+    execute: (interaction: ChatInputCommandInteraction) => Promise<void>
+  ): ((interaction: ChatInputCommandInteraction) => Promise<void>) =>
+  async (interaction) => {
+    const targetId = interaction.options.getUser(RepelOptions.TARGET, true).id;
+    if (repelsInProgress.has(targetId)) {
+      await interaction.reply({
+        content: `${userMention(targetId)} is already being repelled by another moderator.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+    repelsInProgress.add(targetId);
+    try {
+      await execute(interaction);
+    } finally {
+      repelsInProgress.delete(targetId);
+    }
+  };
+
 export const repelCommand = createSlashCommand({
   data: {
     name: 'repel',
@@ -359,7 +386,7 @@ export const repelCommand = createSlashCommand({
       },
     ],
   },
-  execute: async (interaction) => {
+  execute: withRepelTargetLock(async (interaction) => {
     if (!interaction.inGuild() || !interaction.guild) {
       await interaction.reply({
         content: 'This command can only be used in a server.',
@@ -413,6 +440,17 @@ export const repelCommand = createSlashCommand({
       : { ok: true };
     if (!canRepelTarget.ok) {
       await interaction.editReply({ content: `❌ ${canRepelTarget.message}` });
+      return;
+    }
+
+    // Skip repels on users who are already timed out, which avoids duplicate repel logs and ban buttons.
+    if (
+      isUserInServer(target) &&
+      isTimedOut(target.communicationDisabledUntilTimestamp, Date.now())
+    ) {
+      await interaction.editReply({
+        content: `${userMention(target.id)} is already timed out, thank you for your help! See repel log for a possibly earlier repel.`,
+      });
       return;
     }
 
@@ -472,5 +510,5 @@ export const repelCommand = createSlashCommand({
         content: 'Something went wrong while executing the repel command.',
       });
     }
-  },
+  }),
 });
