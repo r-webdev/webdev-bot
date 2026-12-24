@@ -1,10 +1,11 @@
-import type { Channel, Message } from 'discord.js';
+import type { AttachmentBuilder, Channel, Message } from 'discord.js';
 import { cachedMessages } from '@/util/cache/recent-message-store.js';
 import { DAY, HOUR, SECOND } from '../../constants/time.js';
 import { defaultLogFunction, type LogFunction } from './logs.js';
 import { finishModeration, startModeration } from './moderation-state.js';
 import type { Rule } from './rules-config.js';
 import { createLogger } from '@/util/logger.js';
+import { downloadAttachments } from '@/util/messages.js';
 
 const logger = createLogger('spam-detection');
 
@@ -89,8 +90,12 @@ const handleAction = (config: ActionConfig) => {
       let deletedMessagesCount = 0;
 
       let lateMessages: Message[] = [];
-
+      let attachments: AttachmentBuilder[] = [];
       if (config.deleteMessages) {
+        attachments = await downloadAttachments(
+          Array.from(messages[0].attachments.values())
+        );
+
         deletedMessagesCount = await handleBulkDeleteMessages(messages);
 
         lateMessages = cachedMessages.getMessagesInTimeRange(
@@ -106,6 +111,7 @@ const handleAction = (config: ActionConfig) => {
       const logFunction = config.log || defaultLogFunction;
       await logFunction({
         messages: [...messages, ...lateMessages],
+        attachments,
         reason: config.reason,
         logChannel,
         deletedMessagesCount,

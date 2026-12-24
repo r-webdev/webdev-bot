@@ -1,167 +1,156 @@
 import {
+  AttachmentBuilder,
   type Channel,
-  channelMention,
-  Colors,
+  channelLink,
+  CollapsibleBuilder,
   ContainerBuilder,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
   type Message,
   MessageFlags,
   SectionBuilder,
+  SeparatorBuilder,
+  SeparatorSpacingSize,
   TextDisplayBuilder,
-  ThumbnailBuilder,
+  ThumbnailSize,
 } from 'discord.js';
 import { timeToString } from '@/constants/time.js';
 import { buildSpamBanButtons } from '@/features/ban-buttons/spam-ban-buttons.js';
 import type { Rule } from './rules-config.js';
-
-const makeLogMessageTitleAndContent = (title: string, content: string) => {
-  return `**${title}:** ${content}`;
-};
-
-const SPACER = `\n--------------------\n`;
+import { isImage } from '@/util/messages.js';
+import { clampText } from '@/util/text.js';
 
 export type LogFunctionOptions<T = Rule> = {
   messages: Message[];
+  attachments: AttachmentBuilder[];
   reason: string;
   deletedMessagesCount: number;
   muteDuration?: number;
   logChannel?: Channel;
   rule: T;
 };
+
 export type LogFunction<T = Rule> = (
   options: LogFunctionOptions<T>
 ) => Promise<void>;
 
-export const createLogTextContent = <T extends Rule>(
+export const makeLogMessageTitleAndContent = (
+  title: string,
+  content: string
+) => {
+  return `**${title}** ${content}`;
+};
+
+export const getAuthor = (messages: Message[]) => {
+  return messages[0].author;
+};
+export const getChannels = (messages: Message[]) => {
+  const affectedChannels = new Set(
+    messages.map((message) => message.channelId)
+  );
+  return Array.from(affectedChannels).map((id) => channelLink(id));
+};
+
+export const makeHeaderComponent = <T extends Rule>(
   options: LogFunctionOptions<T>
 ) => {
-  const author = options.messages[0].author;
-  const content: string[] = [];
-
-  content.push(
-    makeLogMessageTitleAndContent('Rule Broken', `${options.reason}\n`)
-  );
-  content.push(makeLogMessageTitleAndContent('User', `<@${author.id}>\n`));
-
+  const author = getAuthor(options.messages);
+  const content = [
+    makeLogMessageTitleAndContent('Rule Broken:', `${options.reason}`),
+    makeLogMessageTitleAndContent('User:', `<@${author.id}>`),
+  ];
   switch (options.rule.type) {
-    case 'contentBased': {
-      const flaggedMessage = options.messages[0];
-      content.push(
-        makeLogMessageTitleAndContent(
-          'Flagged Message',
-          `\`\n\n${flaggedMessage.content}\`\n`
-        )
-      );
-      content.push(SPACER);
-      content.push(
-        makeLogMessageTitleAndContent(
-          'Channel',
-          `<#${flaggedMessage.channelId}>`
-        )
-      );
-      break;
-    }
     case 'crossChannel': {
-      if (options.rule.logType === 'crossPost') {
-        content.push(
-          `Posted in **${options.rule.channelCount}** channels within **${timeToString(options.rule.timeframe)} **\n`
-        );
-        const flaggedMessage = options.messages[0];
-        const affectedChannels = new Set(
-          options.messages.map((message) => message.channelId)
-        );
-        const hasMessage =
-          flaggedMessage.content && flaggedMessage.content.trim().length > 0;
-        const hasAttachments = flaggedMessage.attachments.size > 0;
-        if (hasMessage) {
-          content.push(
-            makeLogMessageTitleAndContent(
-              'Flagged Message',
-              `\n\n${flaggedMessage.content}\n`
-            )
-          );
-        }
-        if (hasAttachments) {
-          content.push(
-            makeLogMessageTitleAndContent(
-              'Flagged Message',
-              `\n\n[Attachment: ${flaggedMessage.attachments.first()?.name}]\n`
-            )
-          );
-        }
-        if (!hasMessage && !hasAttachments) {
-          content.push(
-            makeLogMessageTitleAndContent(
-              'Flagged Message',
-              `\n\n[No Text Content]\n`
-            )
-          );
-        }
-        content.push(SPACER);
-        content.push(
-          makeLogMessageTitleAndContent(
-            'Channels Involved',
-            Array.from(affectedChannels)
-              .map((id) => `<#${id}>`)
-              .join(', ')
-          )
-        );
-      }
+      content.push(
+        `Posted in **${options.rule.channelCount}** channels within **${timeToString(options.rule.timeframe)} **\n`
+      );
       break;
     }
     case 'frequencyBased': {
       content.push(
         `Sent **${options.rule.frequency}** messages within **${timeToString(options.rule.timeframe)}**\n`
       );
-      const displayedMessages = options.messages.slice(0, 5);
-      const displayedCount = displayedMessages.length;
-      const remainingCount = options.messages.length - displayedCount;
-
-      content.push(`**Messages Involved:**\n`);
-      content.push(
-        displayedMessages
-          .map((message) => {
-            const contentPreview =
-              message.content.length > 50
-                ? `${message.content.slice(0, 47)}...`
-                : message.content;
-            return `- ${contentPreview}`;
-          })
-          .join('\n')
-      );
-      if (remainingCount > 0) {
-        content.push(`\n  ...and ${remainingCount} more\n`);
-      }
-      break;
-    }
-    case 'messageEdit': {
-      const flaggedMessage = options.messages[0];
-      if (flaggedMessage.content.trim().length > 0) {
-        content.push(
-          makeLogMessageTitleAndContent(
-            'Flagged Message',
-            `\n\n${flaggedMessage.content}\n`
-          )
-        );
-      }
-      content.push(
-        makeLogMessageTitleAndContent(
-          'Attachments',
-          `${flaggedMessage.attachments.map((attachment) => attachment.name).join(', ')}\n`
-        )
-      );
-      content.push(SPACER);
-      content.push(
-        makeLogMessageTitleAndContent(
-          'Channel',
-          channelMention(flaggedMessage.channelId)
-        )
-      );
       break;
     }
   }
 
-  content.push(SPACER);
-  content.push('**Action(s) Taken:**\n');
+  return new SectionBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(content.join('\n'))
+    )
+    .setThumbnailAccessory((thumbnail) =>
+      thumbnail.setURL(author.displayAvatarURL()).setSize(ThumbnailSize.Small)
+    )
+    .toJSON();
+};
+
+export const makeFlaggedMessagesComponents = async <T extends Rule>(
+  options: LogFunctionOptions<T>
+) => {
+  const [first, ...rest] = options.messages;
+  const images = options.attachments.filter((attachment) =>
+    isImage(attachment.name)
+  );
+  const components: (
+    | TextDisplayBuilder
+    | MediaGalleryBuilder
+    | CollapsibleBuilder
+    | SeparatorBuilder
+  )[] = [];
+
+  if (options.rule.type === 'crossChannel' || rest.length === 0) {
+    components.push(
+      new TextDisplayBuilder().setContent(
+        makeLogMessageTitleAndContent(`Flagged Message:\n`, first.content)
+      )
+    );
+  } else {
+    components.push(
+      new CollapsibleBuilder().addItems((collapsibleItem) =>
+        collapsibleItem
+          .setLabel('Flagged messages')
+          .setDescription(`${options.messages.length} messages`)
+          .addTextDisplayComponents((textDisplay) =>
+            textDisplay.setContent(
+              options.messages
+                .map((message) => clampText(message.content, 200))
+                .join('\n\n')
+            )
+          )
+      )
+    );
+  }
+
+  if (images.length > 0) {
+    components.push(
+      new MediaGalleryBuilder().addItems(
+        images.map((image) =>
+          new MediaGalleryItemBuilder().setURL(`attachment://${image.name}`)
+        )
+      )
+    );
+  }
+
+  if (rest.length === 0) {
+    components.push(
+      new SeparatorBuilder()
+        .setDivider(true)
+        .setSpacing(SeparatorSpacingSize.Small)
+    );
+  }
+
+  return {
+    flaggedMessagesComponents: components.map((component) =>
+      component.toJSON()
+    ),
+    files: images,
+  };
+};
+
+export const makeActionsTakenComponent = <T extends Rule>(
+  options: LogFunctionOptions<T>
+) => {
+  const content: string[] = [];
   if (options.deletedMessagesCount > 0) {
     content.push(
       `- Deleted ${options.deletedMessagesCount} message${options.deletedMessagesCount > 1 ? 's' : ''}\n`
@@ -171,7 +160,51 @@ export const createLogTextContent = <T extends Rule>(
     content.push(`- Muted user for ${timeToString(options.muteDuration)}\n`);
   }
 
-  return content.join('');
+  if (content.length === 0) {
+    return new TextDisplayBuilder()
+      .setContent('No actions were taken.')
+      .toJSON();
+  }
+  return new CollapsibleBuilder()
+    .addItems((collapsibleItem) =>
+      collapsibleItem
+        .setLabel('Actions Taken')
+        .addTextDisplayComponents((textDisplay) =>
+          textDisplay.setContent(content.join('\n'))
+        )
+    )
+    .toJSON();
+};
+
+export const makeAffectedChannelsComponent = <T extends Rule>(
+  options: LogFunctionOptions<T>
+) => {
+  const channels = getChannels(options.messages);
+  if (channels.length > 1) {
+    return [
+      new CollapsibleBuilder()
+        .addItems((collapsibleItem) =>
+          collapsibleItem
+            .setLabel('Affected Channels')
+            .addTextDisplayComponents((textDisplay) =>
+              textDisplay.setContent(channels.join('\n'))
+            )
+        )
+        .toJSON(),
+    ];
+  }
+
+  return [
+    new TextDisplayBuilder().setContent(
+      makeLogMessageTitleAndContent(
+        'Affected Channel:',
+        channelLink(options.messages[0].channelId)
+      )
+    ),
+    new SeparatorBuilder()
+      .setSpacing(SeparatorSpacingSize.Small)
+      .setDivider(true),
+  ].map((component) => component.toJSON());
 };
 
 export const defaultLogFunction: LogFunction = async (options) => {
@@ -181,24 +214,36 @@ export const defaultLogFunction: LogFunction = async (options) => {
     return;
   }
 
-  const content = createLogTextContent(options);
-  const textTextDisplayComponent = new TextDisplayBuilder().setContent(content);
+  const header = makeHeaderComponent(options);
 
-  const sectionComponent = new SectionBuilder()
-    .addTextDisplayComponents(textTextDisplayComponent)
-    .setThumbnailAccessory(
-      new ThumbnailBuilder().setURL(author.displayAvatarURL())
-    );
+  const { files, flaggedMessagesComponents } =
+    await makeFlaggedMessagesComponents(options);
 
-  const containerComponent = new ContainerBuilder()
-    .addSectionComponents(sectionComponent)
-    .setAccentColor(Colors.Red);
+  const actionsTaken = makeActionsTakenComponent(options);
+
+  const affectedChannels = makeAffectedChannelsComponent(options);
+
+  const separator = new SeparatorBuilder()
+    .setDivider(true)
+    .setSpacing(SeparatorSpacingSize.Small)
+    .toJSON();
+
+  const container = new ContainerBuilder({
+    components: [
+      header,
+      separator,
+      ...flaggedMessagesComponents,
+      ...affectedChannels,
+      actionsTaken,
+    ],
+  });
 
   const banButtons = buildSpamBanButtons(author.id);
 
   await options.logChannel.send({
     flags: MessageFlags.IsComponentsV2,
-    allowedMentions: { users: undefined },
-    components: [containerComponent, banButtons],
+    allowedMentions: { parse: [] },
+    components: [container, banButtons],
+    files,
   });
 };
