@@ -121,7 +121,7 @@ const modalHandler: ModalSubmitInteraction = {
       return;
     }
 
-    if (canEditShowcase(interaction, authorId)) {
+    if (!canEditShowcase(interaction, authorId)) {
       await interaction.reply({
         content: '❌ You do not have permission to edit this showcase.',
         flags: MessageFlags.Ephemeral,
