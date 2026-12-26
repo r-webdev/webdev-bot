@@ -30,6 +30,9 @@ export type LogFunctionOptions<T = Rule> = {
   rule: T;
 };
 
+const MAX_COLLAPSED_MESSAGES = 5;
+const NO_TEXT_CONTENT = '[No Text Content]';
+
 export type LogFunction<T = Rule> = (
   options: LogFunctionOptions<T>
 ) => Promise<void>;
@@ -101,22 +104,41 @@ export const makeFlaggedMessagesComponents = async <T extends Rule>(
   if (options.rule.type === 'crossChannel' || rest.length === 0) {
     components.push(
       new TextDisplayBuilder().setContent(
-        makeLogMessageTitleAndContent(`Flagged Message:\n`, first.content)
+        makeLogMessageTitleAndContent(
+          'Flagged Message:',
+          `\n${clampText(first.content, 1000) || NO_TEXT_CONTENT}`
+        )
       )
     );
   } else {
+    const hiddenMessagesCount =
+      options.messages.length - MAX_COLLAPSED_MESSAGES;
+    const previews = options.messages
+      .slice(0, MAX_COLLAPSED_MESSAGES)
+      .map((message) => clampText(message.content, 200) || NO_TEXT_CONTENT);
+    if (hiddenMessagesCount > 0) {
+      previews.push(`...and ${hiddenMessagesCount} more`);
+    }
+
     components.push(
       new CollapsibleBuilder().addItems((collapsibleItem) =>
         collapsibleItem
           .setLabel('Flagged messages')
           .setDescription(`${options.messages.length} messages`)
           .addTextDisplayComponents((textDisplay) =>
-            textDisplay.setContent(
-              options.messages
-                .map((message) => clampText(message.content, 200))
-                .join('\n\n')
-            )
+            textDisplay.setContent(previews.join('\n\n'))
           )
+      )
+    );
+  }
+
+  if (first.attachments.size > 0) {
+    components.push(
+      new TextDisplayBuilder().setContent(
+        makeLogMessageTitleAndContent(
+          'Attachments:',
+          first.attachments.map((attachment) => attachment.name).join(', ')
+        )
       )
     );
   }
@@ -125,7 +147,9 @@ export const makeFlaggedMessagesComponents = async <T extends Rule>(
     components.push(
       new MediaGalleryBuilder().addItems(
         images.map((image) =>
-          new MediaGalleryItemBuilder().setURL(`attachment://${image.name}`)
+          new MediaGalleryItemBuilder()
+            .setURL(`attachment://${image.name}`)
+            .setSpoiler(image.spoiler)
         )
       )
     );

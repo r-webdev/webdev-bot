@@ -90,9 +90,11 @@ const handleAction = (config: ActionConfig) => {
       let deletedMessagesCount = 0;
 
       let lateMessages: Message[] = [];
-      let attachments: AttachmentBuilder[] = [];
+      let attachmentsDownload: Promise<AttachmentBuilder[]> = Promise.resolve(
+        []
+      );
       if (config.deleteMessages) {
-        attachments = await downloadAttachments(
+        attachmentsDownload = downloadAttachments(
           Array.from(messages[0].attachments.values())
         );
 
@@ -111,7 +113,7 @@ const handleAction = (config: ActionConfig) => {
       const logFunction = config.log || defaultLogFunction;
       await logFunction({
         messages: [...messages, ...lateMessages],
-        attachments,
+        attachments: await attachmentsDownload,
         reason: config.reason,
         logChannel,
         deletedMessagesCount,

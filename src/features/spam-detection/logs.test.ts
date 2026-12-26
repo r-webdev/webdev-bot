@@ -35,6 +35,7 @@ const options = {
       content: 'This message contains a banned tag',
       channelId: '123',
       author: { id: '1' },
+      attachments: new Collection(),
     },
   ] as Message[],
   deletedMessagesCount: 1,
@@ -123,6 +124,7 @@ const frequencyBasedOptions = {
       content: 'Spam message',
       channelId: '123',
       author: { id: '1' },
+      attachments: new Collection(),
     },
   ] as Message[],
   attachments: [],
@@ -137,6 +139,7 @@ const multipleFlaggedMessagesOptions = {
       content: 'First flagged message',
       channelId: '123',
       author: { id: '1' },
+      attachments: new Collection(),
     },
     {
       content: 'Second flagged message',
@@ -153,6 +156,14 @@ const imageAttachmentOptions = {
     new AttachmentBuilder(Buffer.from(''), { name: 'notes.txt' }),
   ],
 } satisfies LogFunctionOptions<ContentBasedRule>;
+
+const makeFlaggedMessages = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    content: `Flagged message ${index + 1}`,
+    channelId: '123',
+    author: { id: '1' },
+    attachments: new Collection(),
+  })) as unknown as Message[];
 
 void describe('spam-detection/logs -> makeLogMessageTitleAndContent', () => {
   void it('should bold the title followed by the content', () => {
@@ -268,6 +279,80 @@ void describe('spam-detection/logs -> makeFlaggedMessagesComponents', () => {
       files.map((file) => file.name),
       ['image.png']
     );
+  });
+
+  void it('should bold the flagged message title on its own line', async () => {
+    const { flaggedMessagesComponents } =
+      await makeFlaggedMessagesComponents(options);
+    const content = JSON.stringify(flaggedMessagesComponents);
+    const expectedContent =
+      '**Flagged Message:** \nThis message contains a banned tag';
+
+    assert(content.includes(`"content":${JSON.stringify(expectedContent)}`));
+  });
+
+  void it('should clamp a long single flagged message', async () => {
+    const { flaggedMessagesComponents } = await makeFlaggedMessagesComponents({
+      ...options,
+      messages: [
+        {
+          content: 'a'.repeat(4000),
+          channelId: '123',
+          author: { id: '1' },
+          attachments: new Collection(),
+        },
+      ] as Message[],
+    });
+    const content = JSON.stringify(flaggedMessagesComponents);
+
+    assert(content.includes(`${'a'.repeat(997)}...`));
+    assert(!content.includes('a'.repeat(998)));
+  });
+
+  void it('should show a placeholder and attachment names for a message without text', async () => {
+    const { flaggedMessagesComponents } = await makeFlaggedMessagesComponents({
+      ...options,
+      messages: [
+        {
+          content: '',
+          channelId: '123',
+          author: { id: '1' },
+          attachments: new Collection([['1', { name: 'archive.zip' }]]),
+        },
+      ] as unknown as Message[],
+    });
+    const content = JSON.stringify(flaggedMessagesComponents);
+
+    assert(content.includes('[No Text Content]'));
+    assert(content.includes('**Attachments:** archive.zip'));
+  });
+
+  void it('should show only the first five collapsed messages', async () => {
+    const { flaggedMessagesComponents } = await makeFlaggedMessagesComponents({
+      ...options,
+      messages: makeFlaggedMessages(8),
+    });
+    const content = JSON.stringify(flaggedMessagesComponents);
+
+    assert(content.includes('8 messages'));
+    assert(content.includes('Flagged message 5'));
+    assert(!content.includes('Flagged message 6'));
+    assert(content.includes('...and 3 more'));
+  });
+
+  void it('should mark spoiler images as spoilers in the media gallery', async () => {
+    const { flaggedMessagesComponents } = await makeFlaggedMessagesComponents({
+      ...options,
+      attachments: [
+        new AttachmentBuilder(Buffer.from(''), {
+          name: 'image.png',
+        }).setSpoiler(),
+      ],
+    });
+    const content = JSON.stringify(flaggedMessagesComponents);
+
+    assert(content.includes('attachment://SPOILER_image.png'));
+    assert(content.includes('"spoiler":true'));
   });
 });
 

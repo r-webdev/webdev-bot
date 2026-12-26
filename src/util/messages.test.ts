@@ -1,5 +1,11 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
+import type { Attachment } from 'discord.js';
+import {
+  downloadAttachments,
+  sanitizeFileName,
+  selectDownloadableAttachments,
+} from './messages.js';
 import { jaccardSimilarity } from './text.js';
 import { replaceSpoilerHack } from './text.js';
 import { stripEmoji } from './text.js';
@@ -110,6 +116,110 @@ void describe('util/messages.ts', () => {
       const actual = jaccardSimilarity(msg1, msg2); // 0.5833333333333334
 
       assert.ok(actual > 0.5 && actual < 0.8);
+    });
+  });
+
+  void describe('selectDownloadableAttachments', () => {
+    const megabyte = 1024 * 1024;
+
+    void it('should keep only image attachments', () => {
+      const attachments = [
+        { name: 'image.png', size: megabyte },
+        { name: 'video.mp4', size: megabyte },
+      ] as Attachment[];
+      const actual = selectDownloadableAttachments(attachments);
+
+      assert.deepStrictEqual(actual, [attachments[0]]);
+    });
+
+    void it('should skip images that exceed the total upload limit', () => {
+      const attachments = [
+        { name: 'first.png', size: 6 * megabyte },
+        { name: 'second.png', size: 6 * megabyte },
+        { name: 'third.png', size: 2 * megabyte },
+      ] as Attachment[];
+      const actual = selectDownloadableAttachments(attachments);
+
+      assert.deepStrictEqual(actual, [attachments[0], attachments[2]]);
+    });
+  });
+
+  void describe('sanitizeFileName', () => {
+    void it('should replace unsupported characters with underscores', () => {
+      const actual = sanitizeFileName('123_my screenshot (1).png');
+
+      assert.strictEqual(actual, '123_my_screenshot__1_.png');
+    });
+
+    void it('should keep the spoiler prefix intact', () => {
+      const actual = sanitizeFileName('SPOILER_image.png');
+
+      assert.strictEqual(actual, 'SPOILER_image.png');
+    });
+  });
+
+  void describe('downloadAttachments', () => {
+    const makeAttachment = (name: string, spoiler = false) =>
+      ({
+        id: '123',
+        name,
+        size: 1024,
+        spoiler,
+        proxyURL: `https://media.example.com/${name}`,
+      }) as Attachment;
+
+    void it('should fetch only downloadable attachments with a timeout signal', async (context) => {
+      const fetchMock = context.mock.method(globalThis, 'fetch', async () => {
+        return new Response('image');
+      });
+
+      await downloadAttachments([
+        makeAttachment('image.png'),
+        makeAttachment('video.mp4'),
+      ]);
+
+      assert.strictEqual(fetchMock.mock.callCount(), 1);
+      const [url, init] = fetchMock.mock.calls[0].arguments;
+      assert.strictEqual(url, 'https://media.example.com/image.png');
+      assert(init?.signal instanceof AbortSignal);
+    });
+
+    void it('should sanitize file names and keep the spoiler flag', async (context) => {
+      context.mock.method(globalThis, 'fetch', async () => {
+        return new Response('image');
+      });
+
+      const files = await downloadAttachments([
+        makeAttachment('my screenshot.png'),
+        makeAttachment('SPOILER_secret.png', true),
+      ]);
+
+      assert.deepStrictEqual(
+        files.map((file) => file.name),
+        ['123_my_screenshot.png', 'SPOILER_123_SPOILER_secret.png']
+      );
+      assert.deepStrictEqual(
+        files.map((file) => file.spoiler),
+        [false, true]
+      );
+    });
+
+    void it('should skip attachments that fail to download', async (context) => {
+      let callCount = 0;
+      context.mock.method(globalThis, 'fetch', async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          throw new Error('The operation was aborted due to timeout');
+        }
+        return new Response(null, { status: 404 });
+      });
+
+      const files = await downloadAttachments([
+        makeAttachment('first.png'),
+        makeAttachment('second.png'),
+      ]);
+
+      assert.deepStrictEqual(files, []);
     });
   });
 });
