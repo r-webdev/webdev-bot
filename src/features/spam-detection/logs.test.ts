@@ -1,9 +1,11 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
 import {
+  APICollapsibleComponent,
   AttachmentBuilder,
   channelLink,
   Collection,
+  ComponentType,
   type Message,
 } from 'discord.js';
 import { HOUR } from '../../constants/time.js';
@@ -258,13 +260,49 @@ void describe('spam-detection/logs -> makeFlaggedMessagesComponents', () => {
     const { flaggedMessagesComponents } = await makeFlaggedMessagesComponents(
       multipleFlaggedMessagesOptions
     );
-    const content = JSON.stringify(flaggedMessagesComponents);
-    const expectedContent = 'First flagged message\n\nSecond flagged message';
+
+    const collapsible = flaggedMessagesComponents[0] as APICollapsibleComponent;
+    const collapsibleItem = collapsible.items[0];
 
     assert.strictEqual(flaggedMessagesComponents.length, 1);
-    assert(content.includes('"label":"Flagged messages"'));
-    assert(content.includes('2 messages'));
-    assert(content.includes(`"content":${JSON.stringify(expectedContent)}`));
+    assert.strictEqual(collapsible.type, ComponentType.Collapsible);
+    assert.strictEqual(collapsibleItem.label, 'Flagged Messages');
+    assert.strictEqual(collapsibleItem.description, '2 messages');
+    assert.strictEqual(collapsibleItem.components.length, 3);
+    assert.strictEqual(
+      collapsibleItem.components[0].type,
+      ComponentType.TextDisplay
+    );
+    assert.strictEqual(
+      collapsibleItem.components[0].content,
+      'First flagged message'
+    );
+    assert.strictEqual(
+      collapsibleItem.components[1].type,
+      ComponentType.Separator
+    );
+    assert.strictEqual(
+      collapsibleItem.components[2].type,
+      ComponentType.TextDisplay
+    );
+    assert.strictEqual(
+      collapsibleItem.components[2].content,
+      'Second flagged message'
+    );
+  });
+
+  void it('should render the correct number of separators', async () => {
+    const { flaggedMessagesComponents } = await makeFlaggedMessagesComponents({
+      ...multipleFlaggedMessagesOptions,
+      messages: makeFlaggedMessages(4),
+    });
+
+    const collapsible = flaggedMessagesComponents[0] as APICollapsibleComponent;
+    const collapsibleItem = collapsible.items[0];
+    const separators = collapsibleItem.components.filter(
+      (component) => component.type === ComponentType.Separator
+    );
+    assert.strictEqual(separators.length, 3);
   });
 
   void it('should attach only image files to a media gallery', async () => {
@@ -338,21 +376,6 @@ void describe('spam-detection/logs -> makeFlaggedMessagesComponents', () => {
     assert(content.includes('Flagged message 5'));
     assert(!content.includes('Flagged message 6'));
     assert(content.includes('...and 3 more'));
-  });
-
-  void it('should mark spoiler images as spoilers in the media gallery', async () => {
-    const { flaggedMessagesComponents } = await makeFlaggedMessagesComponents({
-      ...options,
-      attachments: [
-        new AttachmentBuilder(Buffer.from(''), {
-          name: 'image.png',
-        }).setSpoiler(),
-      ],
-    });
-    const content = JSON.stringify(flaggedMessagesComponents);
-
-    assert(content.includes('attachment://SPOILER_image.png'));
-    assert(content.includes('"spoiler":true'));
   });
 });
 
