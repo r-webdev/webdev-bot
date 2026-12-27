@@ -260,7 +260,7 @@ export const defaultLogFunction: LogFunction = async (options) => {
     .toJSON();
 
   const container = new ContainerBuilder({
-    accent_color: Colors.DarkRed,
+    accent_color: Colors.Red,
     components: [
       header,
       separator,
