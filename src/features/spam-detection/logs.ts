@@ -3,6 +3,7 @@ import {
   type Channel,
   channelLink,
   CollapsibleBuilder,
+  Colors,
   ContainerBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
@@ -253,6 +254,7 @@ export const defaultLogFunction: LogFunction = async (options) => {
     .toJSON();
 
   const container = new ContainerBuilder({
+    accent_color: Colors.DarkRed,
     components: [
       header,
       separator,
