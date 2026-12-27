@@ -3,6 +3,7 @@ import {
   type Channel,
   channelLink,
   CollapsibleBuilder,
+  CollapsibleItemBuilder,
   Colors,
   ContainerBuilder,
   MediaGalleryBuilder,
@@ -122,13 +123,20 @@ export const makeFlaggedMessagesComponents = async <T extends Rule>(
     }
 
     components.push(
-      new CollapsibleBuilder().addItems((collapsibleItem) =>
-        collapsibleItem
-          .setLabel('Flagged messages')
-          .setDescription(`${options.messages.length} messages`)
-          .addTextDisplayComponents((textDisplay) =>
-            textDisplay.setContent(previews.join('\n\n'))
-          )
+      new CollapsibleBuilder().addItems(
+        new CollapsibleItemBuilder({
+          label: 'Flagged Messages',
+          description: `${options.messages.length} messages`,
+          components: previews
+            .flatMap((preview, i) => {
+              const text = new TextDisplayBuilder().setContent(preview);
+
+              return i === 0
+                ? [text]
+                : [new SeparatorBuilder().setDivider(true), text];
+            })
+            .map((component) => component.toJSON()),
+        })
       )
     );
   }
