@@ -156,9 +156,7 @@ export const makeFlaggedMessagesComponents = async <T extends Rule>(
     components.push(
       new MediaGalleryBuilder().addItems(
         images.map((image) =>
-          new MediaGalleryItemBuilder()
-            .setURL(`attachment://${image.name}`)
-            .setSpoiler(image.spoiler)
+          new MediaGalleryItemBuilder().setURL(`attachment://${image.name}`)
         )
       )
     );
