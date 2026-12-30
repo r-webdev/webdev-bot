@@ -30,7 +30,9 @@ function loadEnvFile(filePath: string) {
     logger.info(`✅ Loaded: ${filePath}`);
   } catch (error) {
     logger.warn(`Warning: Could not load ${filePath}`);
-    logger.warn(error);
+    logger.warn(error instanceof Error ? error.message : String(error), {
+      error,
+    });
   }
 }
 

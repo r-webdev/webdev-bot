@@ -116,7 +116,7 @@ export const deleteShowcase: ButtonSubmitInteraction = {
         flags: MessageFlags.Ephemeral,
       });
     } catch (error) {
-      logger.error('Error deleting showcase:', error);
+      logger.error('Error deleting showcase', { error });
       await interaction.reply({
         content: '❌ An error occurred while trying to delete the showcase.',
         flags: MessageFlags.Ephemeral,
@@ -186,7 +186,7 @@ export const deleteShowcaseModal: ModalSubmitInteraction = {
         reason: deleteReason,
       });
     } catch (error) {
-      logger.error('Error deleting showcase via modal:', error);
+      logger.error('Error deleting showcase via modal', { error });
       await interaction.reply({
         content: '❌ An error occurred while trying to delete the showcase.',
         flags: MessageFlags.Ephemeral,

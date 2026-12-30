@@ -91,7 +91,9 @@ const getTargetFromInteraction = async (
   try {
     target = await interaction.guild.members.fetch(targetFromOption.id);
   } catch (error) {
-    logger.error('Error fetching target as guild member:', error);
+    logger.error('Error fetching target as guild member', {
+      error,
+    });
     target = targetFromOption;
   }
   return target;
@@ -115,7 +117,9 @@ const handleTimeout = async ({
     await target.timeout(durationInMilliseconds, 'Repel command executed');
     return durationInMilliseconds;
   } catch (error) {
-    logger.error('Error applying timeout to user:', error);
+    logger.error('Error applying timeout to user', {
+      error,
+    });
     return 0;
   }
 };
@@ -210,10 +214,9 @@ const handleDeleteMessages = async ({
         deleted += messagesToDelete.length;
         deletedMessages.push(...snapshots);
       } catch (error) {
-        logger.error(
-          `Error deleting messages in channel ${channel.name}:`,
-          error
-        );
+        logger.error(`Error deleting messages in channel ${channel.name}`, {
+          error,
+        });
         failedChannels.push(channel.id);
         throw error;
       }
@@ -477,7 +480,9 @@ export const repelCommand = createSlashCommand({
         content: `Deleted ${deleted} message(s).`,
       });
     } catch (error) {
-      logger.error('Error executing repel command:', error);
+      logger.error('Error executing repel command', {
+        error,
+      });
       await interaction.editReply({
         content: 'Something went wrong while executing the repel command.',
       });

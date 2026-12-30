@@ -30,7 +30,9 @@ export async function deployCommands() {
       `✅ Successfully deployed ${result.length} commands to guild ${config.discord.serverId}`
     );
   } catch (error) {
-    logger.error('❌ Error deploying commands:', error);
+    logger.error('❌ Error deploying commands', {
+      error,
+    });
   }
 }
 

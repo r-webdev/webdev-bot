@@ -83,7 +83,9 @@ const handleAction = (config: ActionConfig) => {
             muted = true;
           }
         } catch (error) {
-          logger.error('Failed to mute user:', error);
+          logger.error('Failed to mute user', {
+            error,
+          });
         }
       }
 

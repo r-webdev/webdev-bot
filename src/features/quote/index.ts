@@ -94,7 +94,9 @@ export const quoteEvent = createEvent(
 
     for (const result of results) {
       if (result.status === 'rejected') {
-        logger.error('Failed to send quote message:', result.reason);
+        logger.error('Failed to send quote message', {
+          error: result.reason,
+        });
       }
     }
 

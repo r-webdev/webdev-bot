@@ -144,7 +144,9 @@ const modalHandler: ModalSubmitInteraction = {
         flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
       });
     } catch (error) {
-      logger.error(error);
+      logger.error(error instanceof Error ? error.message : String(error), {
+        error,
+      });
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'

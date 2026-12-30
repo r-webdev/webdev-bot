@@ -62,10 +62,14 @@ export const readyEvent = createEvent(
             '⚠️ Bot does not have access to the guides channel. Please check bot permissions and channel ID.'
           );
         } else {
-          guidesLogger.error('❌ Failed to sync guides:', error);
+          guidesLogger.error('❌ Failed to sync guides', {
+            error,
+          });
         }
       } else {
-        guidesLogger.error('❌ Failed to sync guides:', error);
+        guidesLogger.error('❌ Failed to sync guides', {
+          error,
+        });
       }
     }
 
@@ -73,8 +77,10 @@ export const readyEvent = createEvent(
       initializeAdventScheduler();
     } catch (error) {
       adventOfCodeLogger.error(
-        '❌ Failed to initialize Advent of Code scheduler:',
-        error
+        '❌ Failed to initialize Advent of Code scheduler',
+        {
+          error,
+        }
       );
     }
 
@@ -82,15 +88,19 @@ export const readyEvent = createEvent(
       initializeShowcaseDigestScheduler();
     } catch (error) {
       showcaseDigestLogger.error(
-        'Failed to initialize showcase digest scheduler:',
-        error
+        'Failed to initialize showcase digest scheduler',
+        {
+          error,
+        }
       );
     }
 
     try {
       initializeActivityRetentionScheduler();
     } catch (error) {
-      logger.error('Failed to initialize activity retention scheduler:', error);
+      logger.error('Failed to initialize activity retention scheduler', {
+        error,
+      });
     }
 
     // Make sure all channels in the archived category are properly archived on startup
@@ -98,8 +108,8 @@ export const readyEvent = createEvent(
       await syncArchiveCategoryChannels();
     } catch (error) {
       archiveChannelsLogger.error(
-        '❌ Failed to ensure archived channels are properly archived:',
-        error
+        '❌ Failed to ensure archived channels are properly archived',
+        { error }
       );
     }
 

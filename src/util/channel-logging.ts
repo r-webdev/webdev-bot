@@ -61,7 +61,7 @@ const sendMessage = async (
     await channel.send(options);
     return true;
   } catch (error) {
-    logger.error('Failed to send log message:', error);
+    logger.error('Failed to send log message', { error });
     return false;
   }
 };
@@ -81,7 +81,7 @@ export const logToChannel = async (
     return true;
   } catch (error) {
     if (!options.silent) {
-      logger.error('Logging error:', error);
+      logger.error('Logging error', { error });
     }
     if (options.fallbackChannelId && options.channel?.client) {
       const fallbackChannel = await options.channel.client.channels.fetch(

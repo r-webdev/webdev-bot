@@ -47,7 +47,9 @@ async function main() {
 
     logger.info('✅ Guide synchronization completed successfully');
   } catch (error) {
-    logger.error('❌ Guide synchronization failed:', error);
+    logger.error('❌ Guide synchronization failed', {
+      error,
+    });
     process.exit(1);
   } finally {
     await client.destroy();
@@ -56,6 +58,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  logger.error('❌ Unexpected error:', error);
+  logger.error('❌ Unexpected error', { error });
   process.exit(1);
 });

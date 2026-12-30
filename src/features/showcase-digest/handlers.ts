@@ -236,10 +236,10 @@ export const digestHandler = async (
     await createShowcaseDigest();
   } catch (error: unknown) {
     if (error instanceof ShowcaseDigestValidationError) {
-      logger.error(error.message);
+      logger.error(error.message, { error });
       await interaction.editReply({ content: error.getExternalMessage() });
     } else {
-      logger.error('An unexpected error caught:', error);
+      logger.error('An unexpected error caught', { error });
       await interaction.editReply({
         content: 'Something went wrong, please try again.',
       });
@@ -277,10 +277,10 @@ export const digestResultsHandler = async (
     await processShowcaseDigestResults({ force: true });
   } catch (error: unknown) {
     if (error instanceof ShowcaseDigestValidationError) {
-      logger.error(error.message);
+      logger.error(error.message, { error });
       await interaction.editReply({ content: error.getExternalMessage() });
     } else {
-      logger.error('An unexpected error caught:', error);
+      logger.error('An unexpected error caught', { error });
       await interaction.editReply({
         content: 'Something went wrong, please try again.',
       });

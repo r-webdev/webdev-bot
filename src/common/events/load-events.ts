@@ -11,7 +11,9 @@ export const loadEvents = (client: Client) => {
       try {
         await event.execute(...args);
       } catch (error) {
-        logger.error(`Error executing event ${event.name}:`, error);
+        logger.error(`Error executing event ${event.name}`, {
+          error,
+        });
       }
     });
   }

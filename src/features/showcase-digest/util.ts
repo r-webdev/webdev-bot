@@ -69,12 +69,11 @@ export const convertPosts = async (
   return settled.flatMap((result) => {
     if (result.status === 'rejected') {
       if (result.reason instanceof ShowcaseDigestValidationError) {
-        logger.error(result.reason.message);
+        logger.error(result.reason.message, { error: result.reason });
       } else {
-        logger.error(
-          'Unexpected error in scheduled showcase digest:',
-          result.reason
-        );
+        logger.error('Unexpected error in scheduled showcase digest', {
+          error: result.reason,
+        });
       }
       return [];
     }

@@ -46,7 +46,7 @@ export const deleteTagCommandHandler = async (
       flags: MessageFlags.IsComponentsV2,
     });
   } catch (error) {
-    logger.error('Error deleting tag:', error);
+    logger.error('Error deleting tag', { error });
     if (!interaction.replied) {
       await interaction.editReply({
         components: [

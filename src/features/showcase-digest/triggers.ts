@@ -41,7 +41,9 @@ const runScheduledShowcaseDigest = async (): Promise<void> => {
     await createShowcaseDigest();
     logger.info(`Successfully displayed showcase digest!`);
   } catch (error) {
-    logger.error(error);
+    logger.error(error instanceof Error ? error.message : String(error), {
+      error,
+    });
   }
 };
 
@@ -50,7 +52,9 @@ const runScheduledShowcaseDigestResults = async (): Promise<void> => {
   try {
     await processShowcaseDigestResults();
   } catch (error) {
-    logger.error(error);
+    logger.error(error instanceof Error ? error.message : String(error), {
+      error,
+    });
   }
 };
 

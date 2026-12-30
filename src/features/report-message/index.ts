@@ -55,7 +55,9 @@ export const reportMessage = createMessageContextMenuCommand({
         content: 'Thanks. The message was reported to moderators.',
       });
     } catch (error) {
-      logger.error(error);
+      logger.error(error instanceof Error ? error.message : String(error), {
+        error,
+      });
       await interaction.editReply({
         content: 'Failed to report the message.',
       });

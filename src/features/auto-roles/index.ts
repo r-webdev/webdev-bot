@@ -25,7 +25,9 @@ export const autoRoleEvent = createEvent(
         try {
           await newMember.roles.add(config.roleIds.c);
         } catch (error) {
-          logger.error(`Failed to add roleC to ${newMember.user.tag}:`, error);
+          logger.error(`Failed to add roleC to ${newMember.user.tag}`, {
+            error,
+          });
         }
       }
     }

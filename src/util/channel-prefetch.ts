@@ -30,8 +30,8 @@ export const fetchAndCachePublicChannelsMessages = async (
           cachedChannels++;
         } catch (error) {
           logger.error(
-            `Failed to fetch messages from channel ${channel.name} (${channel.id}):`,
-            error
+            `Failed to fetch messages from channel ${channel.name} (${channel.id})`,
+            { error }
           );
           failedChannels.push(channel.id);
           throw error;

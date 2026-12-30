@@ -79,8 +79,8 @@ const runAdventPostCheck = async (): Promise<void> => {
   for (const step of steps) {
     await processAdventPostStep(step).catch((error) => {
       logger.error(
-        `❌ Failed to process Advent of Code day ${step.day} for ${step.year}:`,
-        error
+        `❌ Failed to process Advent of Code day ${step.day} for ${step.year}`,
+        { error }
       );
     });
   }
@@ -88,7 +88,9 @@ const runAdventPostCheck = async (): Promise<void> => {
 
 const runScheduledAdventPostCheck = (): void => {
   runAdventPostCheck().catch((error) => {
-    logger.error('❌ Failed to check Advent of Code posts:', error);
+    logger.error('❌ Failed to check Advent of Code posts', {
+      error,
+    });
   });
 };
 

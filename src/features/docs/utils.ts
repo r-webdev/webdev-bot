@@ -34,7 +34,7 @@ export const executeDocCommand = async (
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   } catch (error) {
-    logger.error(`deferReply FAILED:`, error);
+    logger.error('deferReply FAILED', { error });
     return;
   }
 
@@ -98,7 +98,7 @@ export const executeDocCommand = async (
       }
     });
   } catch (error) {
-    logger.error(`executeDocCommand FAILED:`, error);
+    logger.error('executeDocCommand FAILED', { error });
     await interaction.editReply({ content: `Error: ${String(error)}` });
   }
 };

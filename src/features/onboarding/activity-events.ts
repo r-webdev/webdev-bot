@@ -111,7 +111,9 @@ export const initializeActivityRetentionScheduler = (): void => {
     '0 3 * * *',
     () => {
       runRetentionCleanup().catch((error) => {
-        logger.error('Failed to run activity retention cleanup:', error);
+        logger.error('Failed to run activity retention cleanup', {
+          error,
+        });
       });
     },
     { timezone: 'UTC' }

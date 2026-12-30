@@ -119,8 +119,8 @@ const editGuideMessage = async (
     logger.info(`📝 Updated guide "${guide.name}" (${guide.filename})`);
   } catch (error) {
     logger.error(
-      `Failed to edit message ${messageId} for guide "${guide.name}":`,
-      error
+      `Failed to edit message ${messageId} for guide "${guide.name}"`,
+      { error }
     );
     throw error;
   }
@@ -138,8 +138,8 @@ const deleteGuideMessage = async (
     logger.info(`🗑️ Deleted guide "${guideName}"`);
   } catch (error) {
     logger.error(
-      `Failed to delete message ${messageId} for guide "${guideName}":`,
-      error
+      `Failed to delete message ${messageId} for guide "${guideName}"`,
+      { error }
     );
   }
 };
@@ -235,7 +235,7 @@ export const syncGuidesToChannel = async (
       );
     }
   } catch (error) {
-    logger.error('❌ Guide synchronization failed:', error);
+    logger.error('❌ Guide synchronization failed', { error });
     throw error;
   }
 };

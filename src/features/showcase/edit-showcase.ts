@@ -99,7 +99,7 @@ export const editShowcaseInteraction: ButtonSubmitInteraction = {
 
       await interaction.showModal(modal);
     } catch (error) {
-      logger.error('Error editing showcase:', error);
+      logger.error('Error editing showcase', { error });
       await interaction.reply({
         content: '❌ An error occurred while trying to edit the showcase.',
         flags: MessageFlags.Ephemeral,
@@ -302,7 +302,7 @@ const modalHandler: ModalSubmitInteraction = {
             allowedMentions: { parse: [] },
           });
         } catch (error) {
-          logger.error('Failed to log showcase edit:', error);
+          logger.error('Failed to log showcase edit', { error });
         }
       }
 
@@ -310,7 +310,7 @@ const modalHandler: ModalSubmitInteraction = {
         content: '✅ Showcase updated successfully!',
       });
     } catch (error) {
-      logger.error('Error updating showcase:', error);
+      logger.error('Error updating showcase', { error });
       await interaction.reply({
         content: '❌ An error occurred while trying to update the showcase.',
         flags: MessageFlags.Ephemeral,
