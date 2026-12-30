@@ -3,9 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { REST, Routes, type RESTPostAPIChannelMessageResult } from 'discord.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('spam-attachment-edit-test');
+import { log } from '@/util/logger.js';
 
 const ATTACHMENTS_DIR = join(process.cwd(), 'spam-test-attachments');
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
@@ -16,8 +14,10 @@ const [channelId, delayArg] = process.argv.slice(2);
 const delayMs = Number(delayArg ?? 3) * 1000;
 
 if (!token || !channelId || Number.isNaN(delayMs)) {
-  logger.error(
-    'Usage: SPAM_TEST_BOT_TOKEN=... pnpm test:spam-attachments <channelId> [delaySeconds]'
+  log(
+    'error',
+    'Usage: SPAM_TEST_BOT_TOKEN=... pnpm test:spam-attachments <channelId> [delaySeconds]',
+    { feature: 'spam-attachment-edit-test' }
   );
   process.exit(1);
 }
@@ -27,7 +27,9 @@ const fileNames = (await readdir(ATTACHMENTS_DIR))
   .slice(0, MAX_ATTACHMENTS);
 
 if (fileNames.length === 0) {
-  logger.error(`No images found in ${ATTACHMENTS_DIR}`);
+  log('error', `No images found in ${ATTACHMENTS_DIR}`, {
+    feature: 'spam-attachment-edit-test',
+  });
   process.exit(1);
 }
 
@@ -43,7 +45,9 @@ const rest = new REST({ version: '10' }).setToken(token);
 const message = (await rest.post(Routes.channelMessages(channelId), {
   body: { content: 'Spam detection test: attachments will be added by edit' },
 })) as RESTPostAPIChannelMessageResult;
-logger.info(`Posted message ${message.id}, editing in ${delayMs}ms`);
+log('info', `Posted message ${message.id}, editing in ${delayMs}ms`, {
+  feature: 'spam-attachment-edit-test',
+});
 
 await sleep(delayMs);
 
@@ -56,4 +60,6 @@ await rest.patch(Routes.channelMessage(channelId, message.id), {
   },
   files,
 });
-logger.info(`Edited message ${message.id} with ${files.length} attachment(s)`);
+log('info', `Edited message ${message.id} with ${files.length} attachment(s)`, {
+  feature: 'spam-attachment-edit-test',
+});

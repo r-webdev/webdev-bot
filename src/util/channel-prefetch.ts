@@ -1,8 +1,6 @@
 import type { Guild } from 'discord.js';
 import { getPublicChannels } from './channel.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('cache-messages');
+import { log } from '@/util/logger.js';
 
 const PER_CHANNEL_CACHE_LIMIT = 100;
 const cachedChannelsMap = new Set<string>();
@@ -23,15 +21,18 @@ export const fetchAndCachePublicChannelsMessages = async (
           const messages = await channel.messages.fetch({
             limit: PER_CHANNEL_CACHE_LIMIT,
           });
-          logger.info(
-            `Fetched and cached ${messages.size} messages from channel ${channel.name} (${channel.id})`
+          log(
+            'info',
+            `Fetched and cached ${messages.size} messages from channel ${channel.name} (${channel.id})`,
+            { feature: 'cache-messages' }
           );
           cachedChannelsMap.add(channel.id);
           cachedChannels++;
         } catch (error) {
-          logger.error(
-            `Failed to fetch messages from channel ${channel.name} (${channel.id}):`,
-            error
+          log(
+            'error',
+            `Failed to fetch messages from channel ${channel.name} (${channel.id})`,
+            { feature: 'cache-messages', error }
           );
           failedChannels.push(channel.id);
           throw error;

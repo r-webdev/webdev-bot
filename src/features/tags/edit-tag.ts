@@ -22,9 +22,7 @@ import { customId, parseCustomId } from '@/util/custom-id.js';
 import { isValidTagName, getTagPrimaryAlias } from '@/util/tags.js';
 import { getCommandUser } from '@/util/member.js';
 import { canAccessTags } from './permissions.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('tags');
+import { log } from '@/util/logger.js';
 
 const BASE_NAME = 'tags-edit';
 
@@ -144,7 +142,10 @@ const modalHandler: ModalSubmitInteraction = {
         flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
       });
     } catch (error) {
-      logger.error(error);
+      log('error', error instanceof Error ? error.message : String(error), {
+        feature: 'tags',
+        error,
+      });
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'

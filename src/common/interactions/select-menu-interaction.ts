@@ -1,8 +1,6 @@
 import type { StringSelectMenuInteraction } from 'discord.js';
 import { parseCustomId } from '@/util/custom-id.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('interactions');
+import { log } from '@/util/logger.js';
 
 export type SelectMenuSubmitInteraction = {
   commandName: string;
@@ -17,8 +15,10 @@ export const selectMenuSubmitInteractions = new Map<
 export const registerSelectMenuSubmitInteraction = (
   interaction: SelectMenuSubmitInteraction
 ) => {
-  logger.info(
-    `Registering select menu submit interaction: ${interaction.commandName}`
+  log(
+    'info',
+    `Registering select menu submit interaction: ${interaction.commandName}`,
+    { feature: 'interactions' }
   );
   selectMenuSubmitInteractions.set(interaction.commandName, interaction);
 };

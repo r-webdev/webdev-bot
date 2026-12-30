@@ -7,9 +7,7 @@ import {
   createShowcaseDigest,
   processShowcaseDigestResults,
 } from './handlers.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('showcase-digest');
+import { log } from '@/util/logger.js';
 
 export const createDigestCommand = createSlashCommand({
   data: {
@@ -36,26 +34,40 @@ const SHOWCASE_DIGEST_CRONS = ['0 16 * * 5#1', '0 16 * * 5#3'];
 const SHOWCASE_DIGEST_RESULTS_CRON = '0 16 * * 1';
 
 const runScheduledShowcaseDigest = async (): Promise<void> => {
-  logger.info('Running scheduled showcase digest...');
+  log('info', 'Running scheduled showcase digest...', {
+    feature: 'showcase-digest',
+  });
   try {
     await createShowcaseDigest();
-    logger.info(`Successfully displayed showcase digest!`);
+    log('info', `Successfully displayed showcase digest!`, {
+      feature: 'showcase-digest',
+    });
   } catch (error) {
-    logger.error(error);
+    log('error', error instanceof Error ? error.message : String(error), {
+      feature: 'showcase-digest',
+      error,
+    });
   }
 };
 
 const runScheduledShowcaseDigestResults = async (): Promise<void> => {
-  logger.info('Running scheduled showcase digest results...');
+  log('info', 'Running scheduled showcase digest results...', {
+    feature: 'showcase-digest',
+  });
   try {
     await processShowcaseDigestResults();
   } catch (error) {
-    logger.error(error);
+    log('error', error instanceof Error ? error.message : String(error), {
+      feature: 'showcase-digest',
+      error,
+    });
   }
 };
 
 export function initializeShowcaseDigestScheduler(): void {
-  logger.info('Initializing showcase digest scheduler...');
+  log('info', 'Initializing showcase digest scheduler...', {
+    feature: 'showcase-digest',
+  });
 
   SHOWCASE_DIGEST_CRONS.forEach((expression) => {
     cron.schedule(expression, runScheduledShowcaseDigest, { timezone: 'UTC' });
@@ -67,7 +79,9 @@ export function initializeShowcaseDigestScheduler(): void {
     { timezone: 'UTC' }
   );
 
-  logger.info(
-    'Showcase digest scheduler initialized (digests on 1st and 3rd Fridays at 16:00 UTC, results on Mondays at 16:00 UTC)'
+  log(
+    'info',
+    'Showcase digest scheduler initialized (digests on 1st and 3rd Fridays at 16:00 UTC, results on Mondays at 16:00 UTC)',
+    { feature: 'showcase-digest' }
   );
 }

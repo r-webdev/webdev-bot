@@ -10,9 +10,7 @@ import {
   initializeGuidesChannel,
   syncGuidesToChannel,
 } from '@/util/post-guides.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('guides');
+import { log } from '@/util/logger.js';
 
 export const publicGuidesCommand = createSlashCommand({
   data: {
@@ -52,7 +50,7 @@ export const publicGuidesCommand = createSlashCommand({
         '✅ Guides have been synchronized successfully.'
       );
     } catch (error) {
-      logger.error('Error synchronizing guides:', error);
+      log('error', 'Error synchronizing guides', { feature: 'guides', error });
       await interaction.editReply(
         '❌ An error occurred while synchronizing guides. Please check the logs for details.'
       );

@@ -2,9 +2,7 @@ import { Client, Events, type Message } from 'discord.js';
 import { createEvent } from '@/common/events/create-event.js';
 import { UserBotMessagesService } from '@/services/user-bot-messages/user-bot-messages-service.js';
 import { createQuoteEmbed } from './embed.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('quote');
+import { log } from '@/util/logger.js';
 
 export const quoteEvent = createEvent(
   {
@@ -94,7 +92,10 @@ export const quoteEvent = createEvent(
 
     for (const result of results) {
       if (result.status === 'rejected') {
-        logger.error('Failed to send quote message:', result.reason);
+        log('error', 'Failed to send quote message', {
+          feature: 'quote',
+          error: result.reason,
+        });
       }
     }
 

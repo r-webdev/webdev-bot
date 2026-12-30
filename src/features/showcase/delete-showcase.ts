@@ -12,10 +12,8 @@ import { customId, parseCustomId } from '@/util/custom-id.js';
 import { isUserInServer } from '@/util/member.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { buildDeleteShowcaseModal, parseShowcaseMessage } from './util.js';
-import { createLogger } from '@/util/logger.js';
+import { log } from '@/util/logger.js';
 import { canEditShowcase, isStaff } from '@/util/permissions.js';
-
-const logger = createLogger('showcase');
 
 const logShowcaseDeletion = async ({
   projectName,
@@ -116,7 +114,7 @@ export const deleteShowcase: ButtonSubmitInteraction = {
         flags: MessageFlags.Ephemeral,
       });
     } catch (error) {
-      logger.error('Error deleting showcase:', error);
+      log('error', 'Error deleting showcase', { feature: 'showcase', error });
       await interaction.reply({
         content: '❌ An error occurred while trying to delete the showcase.',
         flags: MessageFlags.Ephemeral,
@@ -186,7 +184,10 @@ export const deleteShowcaseModal: ModalSubmitInteraction = {
         reason: deleteReason,
       });
     } catch (error) {
-      logger.error('Error deleting showcase via modal:', error);
+      log('error', 'Error deleting showcase via modal', {
+        feature: 'showcase',
+        error,
+      });
       await interaction.reply({
         content: '❌ An error occurred while trying to delete the showcase.',
         flags: MessageFlags.Ephemeral,

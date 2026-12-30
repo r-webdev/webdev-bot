@@ -1,8 +1,6 @@
 import type { Guild } from 'discord.js';
 import { config } from '@/env.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('server-guard');
+import { log } from '@/util/logger.js';
 
 /**
  * Checks if a guild is the allowed server
@@ -17,12 +15,16 @@ export function isAllowedServer(guildId: string): boolean {
  */
 export async function leaveIfNotAllowedServer(guild: Guild): Promise<boolean> {
   if (!isAllowedServer(guild.id)) {
-    logger.info(
-      `⚠️ Bot added to unauthorized server: ${guild.name} (${guild.id})`
+    log(
+      'info',
+      `⚠️ Bot added to unauthorized server: ${guild.name} (${guild.id})`,
+      { feature: 'server-guard' }
     );
-    logger.info(`🚪 Leaving server...`);
+    log('info', `🚪 Leaving server...`, { feature: 'server-guard' });
     await guild.leave();
-    logger.info(`✅ Left unauthorized server: ${guild.name}`);
+    log('info', `✅ Left unauthorized server: ${guild.name}`, {
+      feature: 'server-guard',
+    });
     return true;
   }
   return false;

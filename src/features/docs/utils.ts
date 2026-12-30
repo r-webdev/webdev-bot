@@ -2,9 +2,7 @@ import { type CommandInteraction, MessageFlags } from 'discord.js';
 import { logToChannel } from '@/util/channel-logging.js';
 import type { FeatureData } from './baseline.js';
 import type { ProviderConfig } from './types.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('docs');
+import { log } from '@/util/logger.js';
 
 export const SEARCH_TERM = '%SEARCH%';
 export const TERM = '%TERM%';
@@ -34,7 +32,7 @@ export const executeDocCommand = async (
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   } catch (error) {
-    logger.error(`deferReply FAILED:`, error);
+    log('error', 'deferReply FAILED', { feature: 'docs', error });
     return;
   }
 
@@ -93,12 +91,14 @@ export const executeDocCommand = async (
           },
         });
       } else if (componentInteraction.isButton()) {
-        logger.info('Documentation command cancelled by user.');
+        log('info', 'Documentation command cancelled by user.', {
+          feature: 'docs',
+        });
         await interaction.deleteReply();
       }
     });
   } catch (error) {
-    logger.error(`executeDocCommand FAILED:`, error);
+    log('error', 'executeDocCommand FAILED', { feature: 'docs', error });
     await interaction.editReply({ content: `Error: ${String(error)}` });
   }
 };

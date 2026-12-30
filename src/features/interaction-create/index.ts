@@ -6,9 +6,7 @@ import { handleButtonInteraction } from '@/common/interactions/button-interactio
 import { handleModalInteraction } from '@/common/interactions/modal-interaction.js';
 import { handleSelectMenuInteraction } from '@/common/interactions/select-menu-interaction.js';
 import { isAllowedServer } from '@/util/server-guard.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('interactions');
+import { log } from '@/util/logger.js';
 
 export const interactionCreateEvent = createEvent(
   {
@@ -16,8 +14,10 @@ export const interactionCreateEvent = createEvent(
   },
   async (interaction) => {
     if (!interaction.guildId || !isAllowedServer(interaction.guildId)) {
-      logger.info(
-        `⚠️ Command blocked from unauthorized server: ${interaction.guildId}`
+      log(
+        'info',
+        `⚠️ Command blocked from unauthorized server: ${interaction.guildId}`,
+        { feature: 'interactions' }
       );
       if (interaction.isRepliable()) {
         await interaction.reply({
@@ -28,32 +28,40 @@ export const interactionCreateEvent = createEvent(
       return;
     }
     if (interaction.isButton()) {
-      logger.info(
-        `Received button interaction with custom ID: ${interaction.customId}`
+      log(
+        'info',
+        `Received button interaction with custom ID: ${interaction.customId}`,
+        { feature: 'interactions' }
       );
       await handleButtonInteraction(interaction);
       return;
     }
 
     if (interaction.isModalSubmit()) {
-      logger.info(
-        `Received modal submit interaction with custom ID: ${interaction.customId}`
+      log(
+        'info',
+        `Received modal submit interaction with custom ID: ${interaction.customId}`,
+        { feature: 'interactions' }
       );
       await handleModalInteraction(interaction);
       return;
     }
 
     if (interaction.isStringSelectMenu()) {
-      logger.info(
-        `Received select menu interaction with custom ID: ${interaction.customId}`
+      log(
+        'info',
+        `Received select menu interaction with custom ID: ${interaction.customId}`,
+        { feature: 'interactions' }
       );
       await handleSelectMenuInteraction(interaction);
       return;
     }
 
     if (interaction.isAutocomplete()) {
-      logger.info(
-        `Received autocomplete interaction with custom ID: ${interaction.commandName}`
+      log(
+        'info',
+        `Received autocomplete interaction with custom ID: ${interaction.commandName}`,
+        { feature: 'interactions' }
       );
       await handleAutoCompleteInteraction(interaction);
       return;

@@ -1,7 +1,5 @@
 import type { AutocompleteInteraction } from 'discord.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('interactions');
+import { log } from '@/util/logger.js';
 
 export type AutoCompleteSubmitInteraction = {
   commandName: string;
@@ -16,8 +14,10 @@ export const autoCompleteInteractions = new Map<
 export const registerAutocompleteInteraction = (
   interaction: AutoCompleteSubmitInteraction
 ) => {
-  logger.info(
-    `Registering autocomplete interaction: ${interaction.commandName}`
+  log(
+    'info',
+    `Registering autocomplete interaction: ${interaction.commandName}`,
+    { feature: 'interactions' }
   );
   autoCompleteInteractions.set(interaction.commandName, interaction);
 };

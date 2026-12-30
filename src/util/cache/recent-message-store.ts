@@ -1,11 +1,9 @@
 import type { Message } from 'discord.js';
 import { MAX_RULE_TIMEFRAME } from '@/features/spam-detection/constants.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('spam-detection');
+import { log } from '@/util/logger.js';
 
 function throwLoggedError(message: string): never {
-  logger.error(message);
+  log('error', message, { feature: 'spam-detection' });
   throw new Error(message);
 }
 
@@ -227,8 +225,10 @@ export class MessageCache {
 
     // Bulk delete old messages
     if (messagesToDelete.length > 0) {
-      logger.info(
-        `Cleaning up ${messagesToDelete.length} old messages from cache (older than ${maxRuleTimeframe}ms)`
+      log(
+        'info',
+        `Cleaning up ${messagesToDelete.length} old messages from cache (older than ${maxRuleTimeframe}ms)`,
+        { feature: 'spam-detection' }
       );
       this.bulkDeleteByIds(messagesToDelete);
     }

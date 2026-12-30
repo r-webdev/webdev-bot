@@ -21,7 +21,7 @@ import { buildCommandString } from '../../util/build-command-string.js';
 import { getPublicChannels } from '../../util/channel.js';
 import { logToChannel } from '../../util/channel-logging.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
-import { createLogger } from '@/util/logger.js';
+import { log } from '@/util/logger.js';
 import { buildRepelBanButtons } from '@/features/ban-buttons/repel-ban-buttons.js';
 import {
   buildCommandEmbed,
@@ -39,8 +39,6 @@ import {
   isWithinLookback,
   resolveTimeoutDuration,
 } from './util.js';
-
-const logger = createLogger('moderation');
 
 const sendReasonToTarget = async ({
   target,
@@ -91,7 +89,10 @@ const getTargetFromInteraction = async (
   try {
     target = await interaction.guild.members.fetch(targetFromOption.id);
   } catch (error) {
-    logger.error('Error fetching target as guild member:', error);
+    log('error', 'Error fetching target as guild member', {
+      feature: 'moderation',
+      error,
+    });
     target = targetFromOption;
   }
   return target;
@@ -115,14 +116,17 @@ const handleTimeout = async ({
     await target.timeout(durationInMilliseconds, 'Repel command executed');
     return durationInMilliseconds;
   } catch (error) {
-    logger.error('Error applying timeout to user:', error);
+    log('error', 'Error applying timeout to user', {
+      feature: 'moderation',
+      error,
+    });
     return 0;
   }
 };
 
 const getTextChannels = (interaction: ChatInputCommandInteraction) => {
   if (!interaction.inGuild() || !interaction.guild) {
-    logger.error('Interaction is not in a guild');
+    log('error', 'Interaction is not in a guild', { feature: 'moderation' });
     return [];
   }
   const channels = Array.from(getPublicChannels(interaction.guild).values());
@@ -210,18 +214,20 @@ const handleDeleteMessages = async ({
         deleted += messagesToDelete.length;
         deletedMessages.push(...snapshots);
       } catch (error) {
-        logger.error(
-          `Error deleting messages in channel ${channel.name}:`,
-          error
-        );
+        log('error', `Error deleting messages in channel ${channel.name}`, {
+          feature: 'moderation',
+          error,
+        });
         failedChannels.push(channel.id);
         throw error;
       }
     })
   );
   if (failedChannels.length > 0) {
-    logger.error(
-      `Failed to delete messages in ${failedChannels.length} channel(s).`
+    log(
+      'error',
+      `Failed to delete messages in ${failedChannels.length} channel(s).`,
+      { feature: 'moderation' }
     );
   }
   return { deleted, failedChannels, deletedMessages };
@@ -477,7 +483,10 @@ export const repelCommand = createSlashCommand({
         content: `Deleted ${deleted} message(s).`,
       });
     } catch (error) {
-      logger.error('Error executing repel command:', error);
+      log('error', 'Error executing repel command', {
+        feature: 'moderation',
+        error,
+      });
       await interaction.editReply({
         content: 'Something went wrong while executing the repel command.',
       });
