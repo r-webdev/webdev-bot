@@ -1,20 +1,24 @@
 const LOG_PROJECT = 'webdev-bot';
-const INGEST_ENDPOINT = 'https://logs.wiktoria.dev/ingest';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 type LogMetadata = Record<string, unknown>;
 
-let ingestToken: string | undefined;
+type IngestConfig = {
+  token: string | undefined;
+  endpoint: string | undefined;
+};
+
+let ingestConfig: IngestConfig = { token: undefined, endpoint: undefined };
 
 /**
- * Receives the token from config.logging.token in env.ts. A setter is used
- * instead of importing env.ts because env.ts and loadEnvFile.ts log while
- * the config module is still evaluating, which would be a circular import.
- * Logs emitted before this is called go to the console only.
+ * Receives config.logging from env.ts. A setter is used instead of importing
+ * env.ts because env.ts and loadEnvFile.ts log while the config module is
+ * still evaluating, which would be a circular import. Logs emitted before
+ * this is called go to the console only.
  */
-export const setIngestToken = (token: string | undefined): void => {
-  ingestToken = token;
+export const setIngestConfig = (config: IngestConfig): void => {
+  ingestConfig = config;
 };
 
 // JSON.stringify turns Error instances into {}, so expand them for the wire.
@@ -31,7 +35,8 @@ const sendToIngest = (
   timestamp: string,
   metadata: LogMetadata
 ): void => {
-  if (!ingestToken) {
+  const { token, endpoint } = ingestConfig;
+  if (!token || !endpoint) {
     return;
   }
 
@@ -49,10 +54,10 @@ const sendToIngest = (
   };
 
   try {
-    fetch(INGEST_ENDPOINT, {
+    fetch(endpoint, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${ingestToken}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
@@ -65,10 +70,11 @@ const sendToIngest = (
 };
 
 /**
- * Logs to the console and, when an ingest token is configured, fire-and-forget
- * POSTs the entry to the logging service. Network failures never propagate.
- * metadata must contain at least one attribute; pass the feature name as
- * `feature` to keep the console prefix filterable.
+ * Logs to the console and, when both an ingest token and endpoint are
+ * configured, fire-and-forget POSTs the entry to the logging service.
+ * Network failures never propagate. metadata must contain at least one
+ * attribute; pass the feature name as `feature` to keep the console prefix
+ * filterable.
  */
 export const log = (
   level: LogLevel,

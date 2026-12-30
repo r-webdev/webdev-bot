@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
-import { log, setIngestToken } from './logger.js';
+import { log, setIngestConfig } from './logger.js';
 
 const ISO_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const TEST_TOKEN = 'test-token';
+const TEST_ENDPOINT = 'https://logs.example.dev/ingest';
 
 const buildPrefixRegex = (feature: string, level: string) =>
   new RegExp(
@@ -18,13 +20,16 @@ const mockFetch = () =>
     Promise.resolve(new Response(null, { status: 202 }))
   );
 
+const configureIngest = () =>
+  setIngestConfig({ token: TEST_TOKEN, endpoint: TEST_ENDPOINT });
+
 void describe('log', () => {
   afterEach(() => {
-    setIngestToken(undefined);
+    setIngestConfig({ token: undefined, endpoint: undefined });
     mock.restoreAll();
   });
 
-  void it('logs to the console only when no ingest token is set', () => {
+  void it('logs to the console only when no ingest config is set', () => {
     const consoleInfo = mock.method(console, 'info', () => {});
     const fetchMock = mockFetch();
 
@@ -37,10 +42,32 @@ void describe('log', () => {
     assert.deepEqual(rest, []);
   });
 
-  void it('sends the log to the ingest endpoint when a token is set', () => {
+  void it('skips sending when the token is set but the endpoint is not', () => {
     const consoleInfo = mock.method(console, 'info', () => {});
     const fetchMock = mockFetch();
-    setIngestToken('test-token');
+    setIngestConfig({ token: TEST_TOKEN, endpoint: undefined });
+
+    log('info', 'created post', { feature: 'showcase' });
+
+    assert.equal(fetchMock.mock.calls.length, 0);
+    assert.equal(consoleInfo.mock.calls.length, 1);
+  });
+
+  void it('skips sending when the endpoint is set but the token is not', () => {
+    const consoleInfo = mock.method(console, 'info', () => {});
+    const fetchMock = mockFetch();
+    setIngestConfig({ token: undefined, endpoint: TEST_ENDPOINT });
+
+    log('info', 'created post', { feature: 'showcase' });
+
+    assert.equal(fetchMock.mock.calls.length, 0);
+    assert.equal(consoleInfo.mock.calls.length, 1);
+  });
+
+  void it('sends the log to the configured endpoint when token and endpoint are set', () => {
+    const consoleInfo = mock.method(console, 'info', () => {});
+    const fetchMock = mockFetch();
+    configureIngest();
 
     log('info', 'Application started', {
       feature: 'env',
@@ -51,10 +78,10 @@ void describe('log', () => {
     assert.equal(fetchMock.mock.calls.length, 1);
 
     const [url, init] = fetchMock.mock.calls[0]!.arguments;
-    assert.equal(url, 'https://logs.wiktoria.dev/ingest');
+    assert.equal(url, TEST_ENDPOINT);
     assert.equal(init?.method, 'POST');
     assert.deepEqual(init?.headers, {
-      Authorization: 'Bearer test-token',
+      Authorization: `Bearer ${TEST_TOKEN}`,
       'Content-Type': 'application/json',
     });
 
@@ -69,7 +96,7 @@ void describe('log', () => {
   void it('uses the same call-time timestamp for console and ingest', () => {
     const consoleInfo = mock.method(console, 'info', () => {});
     const fetchMock = mockFetch();
-    setIngestToken('test-token');
+    configureIngest();
 
     log('info', 'hello', { feature: 'docs' });
 
@@ -95,7 +122,7 @@ void describe('log', () => {
   void it('serializes Error metadata values for the ingest body', () => {
     mock.method(console, 'error', () => {});
     const fetchMock = mockFetch();
-    setIngestToken('test-token');
+    configureIngest();
     const error = new Error('boom');
 
     log('error', 'Error deleting tag', { feature: 'tags', error });
@@ -115,7 +142,7 @@ void describe('log', () => {
     mock.method(globalThis, 'fetch', () =>
       Promise.reject(new Error('network down'))
     );
-    setIngestToken('test-token');
+    configureIngest();
 
     log('info', 'hello', { feature: 'docs' });
     await flushPromises();

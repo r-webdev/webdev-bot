@@ -1,7 +1,7 @@
 // oxlint-disable id-length
 import '@/loadEnvFile.js';
 import { Level } from '@/features/onboarding/constants.js';
-import { log, setIngestToken } from '@/util/logger.js';
+import { log, setIngestConfig } from '@/util/logger.js';
 
 function optionalEnv(key: string): string | undefined {
   return process.env[key];
@@ -87,12 +87,13 @@ export const config = {
   databaseUrl: requireEnv('DATABASE_URL'),
   logging: {
     token: optionalEnv('LOG_TOKEN'),
+    endpoint: optionalEnv('LOG_ENDPOINT'),
   },
 };
 
 export type Config = typeof config;
 
-setIngestToken(config.logging.token);
+setIngestConfig(config.logging);
 
 log('info', '✅ Configuration loaded successfully', { feature: 'env' });
 log(
