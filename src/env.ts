@@ -1,9 +1,7 @@
 // oxlint-disable id-length
 import '@/loadEnvFile.js';
 import { Level } from '@/features/onboarding/constants.js';
-import { createLogger } from '@/util/logger.js';
-
-const logger = createLogger('env');
+import { log, setIngestToken } from '@/util/logger.js';
 
 function optionalEnv(key: string): string | undefined {
   return process.env[key];
@@ -12,8 +10,12 @@ function optionalEnv(key: string): string | undefined {
 function requireEnv(key: string): string {
   const value = process.env[key];
   if (!value) {
-    logger.error(`❌ Required environment variable ${key} is not set`);
-    logger.error('Please check your .env file or CI/CD configuration');
+    log('error', `❌ Required environment variable ${key} is not set`, {
+      feature: 'env',
+    });
+    log('error', 'Please check your .env file or CI/CD configuration', {
+      feature: 'env',
+    });
     process.exit(1);
   }
   return value;
@@ -83,14 +85,23 @@ export const config = {
     ),
   },
   databaseUrl: requireEnv('DATABASE_URL'),
+  logging: {
+    token: optionalEnv('LOG_TOKEN'),
+  },
 };
 
 export type Config = typeof config;
 
-logger.info('✅ Configuration loaded successfully');
-logger.info(
-  `📋 Client ID: ${config.discord.clientId ? config.discord.clientId : '❌ missing'}`
+setIngestToken(config.logging.token);
+
+log('info', '✅ Configuration loaded successfully', { feature: 'env' });
+log(
+  'info',
+  `📋 Client ID: ${config.discord.clientId ? config.discord.clientId : '❌ missing'}`,
+  { feature: 'env' }
 );
-logger.info(
-  `🔑 Token: ${config.discord.token ? '***configured***' : '❌ missing'}`
+log(
+  'info',
+  `🔑 Token: ${config.discord.token ? '***configured***' : '❌ missing'}`,
+  { feature: 'env' }
 );

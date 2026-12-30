@@ -1,48 +1,135 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
-import { createLogger } from './logger.js';
+import { log, setIngestToken } from './logger.js';
+
+const ISO_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 const buildPrefixRegex = (feature: string, level: string) =>
   new RegExp(
     String.raw`^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\] \[${feature}\] \[${level}\]$`
   );
 
-void describe('createLogger', () => {
+const flushPromises = async (): Promise<void> => {
+  await new Promise((resolve) => setImmediate(resolve));
+};
+
+const mockFetch = () =>
+  mock.method(globalThis, 'fetch', () =>
+    Promise.resolve(new Response(null, { status: 202 }))
+  );
+
+void describe('log', () => {
   afterEach(() => {
+    setIngestToken(undefined);
     mock.restoreAll();
   });
 
-  void it('prefixes info output with timestamp, feature name, and level', () => {
+  void it('logs to the console only when no ingest token is set', () => {
     const consoleInfo = mock.method(console, 'info', () => {});
+    const fetchMock = mockFetch();
 
-    createLogger('showcase').info('created post', 42);
+    log('info', 'created post', { feature: 'showcase' });
 
-    const [prefix, ...messages] = consoleInfo.mock.calls[0]!.arguments;
-
+    assert.equal(fetchMock.mock.calls.length, 0);
+    const [prefix, message, ...rest] = consoleInfo.mock.calls[0]!.arguments;
     assert.match(prefix as string, buildPrefixRegex('showcase', 'INFO'));
-    assert.deepEqual(messages, ['created post', 42]);
+    assert.equal(message, 'created post');
+    assert.deepEqual(rest, []);
   });
 
-  void it('prefixes warnings with timestamp, feature name, and level', () => {
-    const consoleWarn = mock.method(console, 'warn', () => {});
+  void it('sends the log to the ingest endpoint when a token is set', () => {
+    const consoleInfo = mock.method(console, 'info', () => {});
+    const fetchMock = mockFetch();
+    setIngestToken('test-token');
 
-    createLogger('guides').warn('missing access');
+    log('info', 'Application started', {
+      feature: 'env',
+      version: '1.0.0',
+    });
 
-    const [prefix, ...messages] = consoleWarn.mock.calls[0]!.arguments;
+    assert.equal(consoleInfo.mock.calls.length, 1);
+    assert.equal(fetchMock.mock.calls.length, 1);
 
-    assert.match(prefix as string, buildPrefixRegex('guides', 'WARN'));
-    assert.deepEqual(messages, ['missing access']);
+    const [url, init] = fetchMock.mock.calls[0]!.arguments;
+    assert.equal(url, 'https://logs.wiktoria.dev/ingest');
+    assert.equal(init?.method, 'POST');
+    assert.deepEqual(init?.headers, {
+      Authorization: 'Bearer test-token',
+      'Content-Type': 'application/json',
+    });
+
+    const body = JSON.parse(init?.body as string) as Record<string, unknown>;
+    assert.equal(body.message, 'Application started');
+    assert.equal(body.project, 'webdev-bot');
+    assert.equal(body.level, 'info');
+    assert.match(body.timestamp as string, ISO_TIMESTAMP_REGEX);
+    assert.deepEqual(body.metadata, { feature: 'env', version: '1.0.0' });
   });
 
-  void it('prefixes errors and preserves the error object as an argument', () => {
+  void it('uses the same call-time timestamp for console and ingest', () => {
+    const consoleInfo = mock.method(console, 'info', () => {});
+    const fetchMock = mockFetch();
+    setIngestToken('test-token');
+
+    log('info', 'hello', { feature: 'docs' });
+
+    const [prefix] = consoleInfo.mock.calls[0]!.arguments;
+    const body = JSON.parse(
+      fetchMock.mock.calls[0]!.arguments[1]?.body as string
+    ) as { timestamp: string };
+    assert.ok((prefix as string).includes(body.timestamp));
+  });
+
+  void it('passes extra metadata to the console as a final argument', () => {
     const consoleError = mock.method(console, 'error', () => {});
     const error = new Error('boom');
 
-    createLogger('tags').error('Error deleting tag:', error);
+    log('error', 'Error deleting tag', { feature: 'tags', error });
 
-    const [prefix, ...messages] = consoleError.mock.calls[0]!.arguments;
-
+    const [prefix, message, metadata] = consoleError.mock.calls[0]!.arguments;
     assert.match(prefix as string, buildPrefixRegex('tags', 'ERROR'));
-    assert.deepEqual(messages, ['Error deleting tag:', error]);
+    assert.equal(message, 'Error deleting tag');
+    assert.deepEqual(metadata, { error });
+  });
+
+  void it('serializes Error metadata values for the ingest body', () => {
+    mock.method(console, 'error', () => {});
+    const fetchMock = mockFetch();
+    setIngestToken('test-token');
+    const error = new Error('boom');
+
+    log('error', 'Error deleting tag', { feature: 'tags', error });
+
+    const body = JSON.parse(
+      fetchMock.mock.calls[0]!.arguments[1]?.body as string
+    ) as { metadata: Record<string, unknown> };
+    const serialized = body.metadata.error as Record<string, unknown>;
+    assert.equal(serialized.name, 'Error');
+    assert.equal(serialized.message, 'boom');
+    assert.equal(typeof serialized.stack, 'string');
+  });
+
+  void it('swallows network errors and warns on the console', async () => {
+    mock.method(console, 'info', () => {});
+    const consoleWarn = mock.method(console, 'warn', () => {});
+    mock.method(globalThis, 'fetch', () =>
+      Promise.reject(new Error('network down'))
+    );
+    setIngestToken('test-token');
+
+    log('info', 'hello', { feature: 'docs' });
+    await flushPromises();
+
+    assert.equal(consoleWarn.mock.calls.length, 1);
+  });
+
+  void it('supports the debug level on the console', () => {
+    const consoleDebug = mock.method(console, 'debug', () => {});
+
+    log('debug', 'detail', { feature: 'docs' });
+
+    const [prefix, message] = consoleDebug.mock.calls[0]!.arguments;
+    assert.match(prefix as string, buildPrefixRegex('docs', 'DEBUG'));
+    assert.equal(message, 'detail');
   });
 });
