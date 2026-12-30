@@ -4,7 +4,9 @@ import type {
   SendableChannels,
   TextBasedChannel,
 } from 'discord.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('channel-logging');
 
 export type SimpleLogContent = {
   type: 'simple';
@@ -59,10 +61,7 @@ const sendMessage = async (
     await channel.send(options);
     return true;
   } catch (error) {
-    log('error', 'Failed to send log message', {
-      feature: 'channel-logging',
-      error,
-    });
+    logger.error('Failed to send log message', { error });
     return false;
   }
 };
@@ -82,7 +81,7 @@ export const logToChannel = async (
     return true;
   } catch (error) {
     if (!options.silent) {
-      log('error', 'Logging error', { feature: 'channel-logging', error });
+      logger.error('Logging error', { error });
     }
     if (options.fallbackChannelId && options.channel?.client) {
       const fallbackChannel = await options.channel.client.channels.fetch(
@@ -92,10 +91,8 @@ export const logToChannel = async (
         return sendMessage(fallbackChannel, options.content);
       } else {
         if (!options.silent) {
-          log(
-            'error',
-            'Fallback channel is not a text-based channel or could not be fetched',
-            { feature: 'channel-logging' }
+          logger.error(
+            'Fallback channel is not a text-based channel or could not be fetched'
           );
         }
         return false;

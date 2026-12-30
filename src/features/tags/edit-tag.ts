@@ -22,7 +22,9 @@ import { customId, parseCustomId } from '@/util/custom-id.js';
 import { isValidTagName, getTagPrimaryAlias } from '@/util/tags.js';
 import { getCommandUser } from '@/util/member.js';
 import { canAccessTags } from './permissions.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('tags');
 
 const BASE_NAME = 'tags-edit';
 
@@ -142,8 +144,7 @@ const modalHandler: ModalSubmitInteraction = {
         flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
       });
     } catch (error) {
-      log('error', error instanceof Error ? error.message : String(error), {
-        feature: 'tags',
+      logger.error(error instanceof Error ? error.message : String(error), {
         error,
       });
       if (

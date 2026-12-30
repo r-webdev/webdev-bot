@@ -1,6 +1,8 @@
 import type { ModalSubmitInteraction as ModalInteraction } from 'discord.js';
 import { parseCustomId } from '@/util/custom-id.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('interactions');
 
 export type ModalSubmitInteraction = {
   commandName: string;
@@ -15,10 +17,8 @@ export const modalSubmitInteractions = new Map<
 export const registerModalSubmitInteraction = (
   interaction: ModalSubmitInteraction
 ) => {
-  log(
-    'info',
-    `Registering modal submit interaction: ${interaction.commandName}`,
-    { feature: 'interactions' }
+  logger.info(
+    `Registering modal submit interaction: ${interaction.commandName}`
   );
   modalSubmitInteractions.set(interaction.commandName, interaction);
 };

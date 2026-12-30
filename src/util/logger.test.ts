@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
-import { log, setIngestConfig } from './logger.js';
+import { createLogger, log, setIngestConfig } from './logger.js';
 
 const ISO_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const TEST_TOKEN = 'test-token';
@@ -158,5 +158,79 @@ void describe('log', () => {
     const [prefix, message] = consoleDebug.mock.calls[0]!.arguments;
     assert.match(prefix as string, buildPrefixRegex('docs', 'DEBUG'));
     assert.equal(message, 'detail');
+  });
+});
+
+void describe('createLogger', () => {
+  afterEach(() => {
+    setIngestConfig({ token: undefined, endpoint: undefined });
+    mock.restoreAll();
+  });
+
+  void it('prefixes the console output with the feature name', () => {
+    const consoleInfo = mock.method(console, 'info', () => {});
+    const logger = createLogger('showcase');
+
+    logger.info('created post');
+
+    const [prefix, message, ...rest] = consoleInfo.mock.calls[0]!.arguments;
+    assert.match(prefix as string, buildPrefixRegex('showcase', 'INFO'));
+    assert.equal(message, 'created post');
+    assert.deepEqual(rest, []);
+  });
+
+  void it('passes metadata through to the console without the feature', () => {
+    const consoleError = mock.method(console, 'error', () => {});
+    const logger = createLogger('tags');
+    const error = new Error('boom');
+
+    logger.error('Error deleting tag', { error });
+
+    const [prefix, message, metadata] = consoleError.mock.calls[0]!.arguments;
+    assert.match(prefix as string, buildPrefixRegex('tags', 'ERROR'));
+    assert.equal(message, 'Error deleting tag');
+    assert.deepEqual(metadata, { error });
+  });
+
+  void it('sends the feature in the ingest metadata', () => {
+    mock.method(console, 'warn', () => {});
+    const fetchMock = mockFetch();
+    configureIngest();
+    const logger = createLogger('docs');
+
+    logger.warn('deprecated usage', { userId: '123' });
+
+    assert.equal(fetchMock.mock.calls.length, 1);
+    const body = JSON.parse(
+      fetchMock.mock.calls[0]!.arguments[1]?.body as string
+    ) as { level: string; metadata: Record<string, unknown> };
+    assert.equal(body.level, 'warn');
+    assert.deepEqual(body.metadata, { feature: 'docs', userId: '123' });
+  });
+
+  void it('supports all four levels', () => {
+    const consoleDebug = mock.method(console, 'debug', () => {});
+    const consoleInfo = mock.method(console, 'info', () => {});
+    const consoleWarn = mock.method(console, 'warn', () => {});
+    const consoleError = mock.method(console, 'error', () => {});
+    const logger = createLogger('docs');
+
+    logger.debug('d');
+    logger.info('i');
+    logger.warn('w');
+    logger.error('e');
+
+    assert.equal(consoleDebug.mock.calls.length, 1);
+    assert.equal(consoleInfo.mock.calls.length, 1);
+    assert.equal(consoleWarn.mock.calls.length, 1);
+    assert.equal(consoleError.mock.calls.length, 1);
+    assert.match(
+      consoleDebug.mock.calls[0]!.arguments[0] as string,
+      buildPrefixRegex('docs', 'DEBUG')
+    );
+    assert.match(
+      consoleError.mock.calls[0]!.arguments[0] as string,
+      buildPrefixRegex('docs', 'ERROR')
+    );
   });
 });

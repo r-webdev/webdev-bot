@@ -1,6 +1,8 @@
 import type { ButtonInteraction } from 'discord.js';
 import { parseCustomId } from '@/util/custom-id.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('interactions');
 
 export type ButtonSubmitInteraction = {
   commandName: string;
@@ -15,10 +17,8 @@ export const buttonSubmitInteractions = new Map<
 export const registerButtonSubmitInteraction = (
   interaction: ButtonSubmitInteraction
 ) => {
-  log(
-    'info',
-    `Registering button submit interaction: ${interaction.commandName}`,
-    { feature: 'interactions' }
+  logger.info(
+    `Registering button submit interaction: ${interaction.commandName}`
   );
   buttonSubmitInteractions.set(interaction.commandName, interaction);
 };

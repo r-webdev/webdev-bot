@@ -1,16 +1,17 @@
 import type { Client } from 'discord.js';
 import { events } from './index.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('events');
 
 export const loadEvents = (client: Client) => {
   for (const event of events) {
-    log('info', `Loading event: ${event.name}`, { feature: 'events' });
+    logger.info(`Loading event: ${event.name}`);
     client[event.once ? 'once' : 'on'](event.name, async (...args) => {
       try {
         await event.execute(...args);
       } catch (error) {
-        log('error', `Error executing event ${event.name}`, {
-          feature: 'events',
+        logger.error(`Error executing event ${event.name}`, {
           error,
         });
       }

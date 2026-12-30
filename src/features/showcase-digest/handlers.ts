@@ -34,7 +34,9 @@ import {
   type VoteResult,
   ShowcaseDigestValidationError,
 } from './util.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('showcase-digest');
 
 const postProcessor = async (posts: Collection<string, ForumThreadChannel>) => {
   const postsUnordered: Post[] = await convertPosts(posts, REACT_EMOJI);
@@ -128,10 +130,8 @@ export const processShowcaseDigestResults = async (
 
   if (!options.force) {
     if (!isWithinResultsWindow(digestMessage.createdTimestamp, Date.now())) {
-      log(
-        'info',
-        'Most recent showcase digest is not within the results window, skipping.',
-        { feature: 'showcase-digest' }
+      logger.info(
+        'Most recent showcase digest is not within the results window, skipping.'
       );
       return;
     }
@@ -143,9 +143,7 @@ export const processShowcaseDigestResults = async (
         message.createdTimestamp > digestMessage.createdTimestamp
     );
     if (alreadyAnnounced) {
-      log('info', 'Showcase digest results have already been announced.', {
-        feature: 'showcase-digest',
-      });
+      logger.info('Showcase digest results have already been announced.');
       return;
     }
   }
@@ -238,13 +236,10 @@ export const digestHandler = async (
     await createShowcaseDigest();
   } catch (error: unknown) {
     if (error instanceof ShowcaseDigestValidationError) {
-      log('error', error.message, { feature: 'showcase-digest', error });
+      logger.error(error.message, { error });
       await interaction.editReply({ content: error.getExternalMessage() });
     } else {
-      log('error', 'An unexpected error caught', {
-        feature: 'showcase-digest',
-        error,
-      });
+      logger.error('An unexpected error caught', { error });
       await interaction.editReply({
         content: 'Something went wrong, please try again.',
       });
@@ -282,13 +277,10 @@ export const digestResultsHandler = async (
     await processShowcaseDigestResults({ force: true });
   } catch (error: unknown) {
     if (error instanceof ShowcaseDigestValidationError) {
-      log('error', error.message, { feature: 'showcase-digest', error });
+      logger.error(error.message, { error });
       await interaction.editReply({ content: error.getExternalMessage() });
     } else {
-      log('error', 'An unexpected error caught', {
-        feature: 'showcase-digest',
-        error,
-      });
+      logger.error('An unexpected error caught', { error });
       await interaction.editReply({
         content: 'Something went wrong, please try again.',
       });

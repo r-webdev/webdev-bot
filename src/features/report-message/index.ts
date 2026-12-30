@@ -1,7 +1,9 @@
 import { createMessageContextMenuCommand } from '@/common/commands/create-commands.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { Colors, EmbedBuilder, MessageFlags } from 'discord.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('report-message');
 
 export const reportMessage = createMessageContextMenuCommand({
   data: {
@@ -53,8 +55,7 @@ export const reportMessage = createMessageContextMenuCommand({
         content: 'Thanks. The message was reported to moderators.',
       });
     } catch (error) {
-      log('error', error instanceof Error ? error.message : String(error), {
-        feature: 'report-message',
+      logger.error(error instanceof Error ? error.message : String(error), {
         error,
       });
       await interaction.editReply({

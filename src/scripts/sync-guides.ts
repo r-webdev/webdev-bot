@@ -11,25 +11,21 @@ import {
   initializeGuidesChannel,
   syncGuidesToChannel,
 } from '@/util/post-guides.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('guides');
 
 async function main() {
   const args = process.argv.slice(2);
   const shouldInitialize = args.includes('--initialize');
 
   if (!config.channelIds.guides) {
-    log('error', '❌ GUIDES_CHANNEL_ID environment variable is required', {
-      feature: 'guides',
-    });
-    log('error', 'Please set it in your environment variables', {
-      feature: 'guides',
-    });
+    logger.error('❌ GUIDES_CHANNEL_ID environment variable is required');
+    logger.error('Please set it in your environment variables');
     process.exit(1);
   }
 
-  log('info', `🤖 Starting Discord client for guide sync...`, {
-    feature: 'guides',
-  });
+  logger.info(`🤖 Starting Discord client for guide sync...`);
 
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
@@ -37,36 +33,31 @@ async function main() {
 
   try {
     await client.login(config.discord.token);
-    log('info', `✅ Logged in as ${client.user?.tag}`, { feature: 'guides' });
+    logger.info(`✅ Logged in as ${client.user?.tag}`);
 
     if (shouldInitialize) {
-      log(
-        'info',
-        '🚀 Initializing guides channel (will post all guides fresh)...',
-        { feature: 'guides' }
+      logger.info(
+        '🚀 Initializing guides channel (will post all guides fresh)...'
       );
       await initializeGuidesChannel(client, config.channelIds.guides);
     } else {
-      log('info', '🔄 Synchronizing guides...', { feature: 'guides' });
+      logger.info('🔄 Synchronizing guides...');
       await syncGuidesToChannel(client, config.channelIds.guides);
     }
 
-    log('info', '✅ Guide synchronization completed successfully', {
-      feature: 'guides',
-    });
+    logger.info('✅ Guide synchronization completed successfully');
   } catch (error) {
-    log('error', '❌ Guide synchronization failed', {
-      feature: 'guides',
+    logger.error('❌ Guide synchronization failed', {
       error,
     });
     process.exit(1);
   } finally {
     await client.destroy();
-    log('info', '👋 Discord client disconnected', { feature: 'guides' });
+    logger.info('👋 Discord client disconnected');
   }
 }
 
 main().catch((error) => {
-  log('error', '❌ Unexpected error', { feature: 'guides', error });
+  logger.error('❌ Unexpected error', { error });
   process.exit(1);
 });

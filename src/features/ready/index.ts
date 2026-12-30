@@ -10,8 +10,14 @@ import { syncGuidesToChannel } from '@/util/post-guides.js';
 import { leaveIfNotAllowedServer } from '@/util/server-guard.js';
 import { syncArchiveCategoryChannels } from '../archive-channels/util.js';
 import { UserBotMessagesService } from '@/services/user-bot-messages/user-bot-messages-service.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
 import { checkRoles } from '@/util/check-roles.js';
+
+const logger = createLogger('ready');
+const guidesLogger = createLogger('guides');
+const adventOfCodeLogger = createLogger('advent-of-code');
+const showcaseDigestLogger = createLogger('showcase-digest');
+const archiveChannelsLogger = createLogger('archive-channels');
 
 export const readyEvent = createEvent(
   {
@@ -19,28 +25,20 @@ export const readyEvent = createEvent(
     once: true,
   },
   async (client) => {
-    log('info', `Ready! Logged in as ${client.user.tag}`, {
-      feature: 'ready',
-    });
+    logger.info(`Ready! Logged in as ${client.user.tag}`);
 
     // Check all guilds and leave any unauthorized ones
-    log('info', `🔍 Checking ${client.guilds.cache.size} guild(s)...`, {
-      feature: 'ready',
-    });
+    logger.info(`🔍 Checking ${client.guilds.cache.size} guild(s)...`);
     for (const guild of client.guilds.cache.values()) {
       await leaveIfNotAllowedServer(guild);
     }
 
     const guild = client.guilds.cache.get(config.discord.serverId);
     if (!guild) {
-      log(
-        'error',
-        `❌ Bot is not in the configured server with ID ${config.discord.serverId}`,
-        { feature: 'ready' }
+      logger.error(
+        `❌ Bot is not in the configured server with ID ${config.discord.serverId}`
       );
-      log('error', 'Please check your .env file or CI/CD configuration', {
-        feature: 'ready',
-      });
+      logger.error('Please check your .env file or CI/CD configuration');
       process.exit(1);
     }
 
@@ -52,30 +50,24 @@ export const readyEvent = createEvent(
     }
     // Sync guides to channel
     try {
-      log(
-        'info',
-        `🔄 Starting guide sync to channel ${config.channelIds.guides}...`,
-        { feature: 'guides' }
+      guidesLogger.info(
+        `🔄 Starting guide sync to channel ${config.channelIds.guides}...`
       );
       await syncGuidesToChannel(client, config.channelIds.guides);
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error) {
         const discordError = error as { code: number; message?: string };
         if (discordError.code === 50001) {
-          log(
-            'warn',
-            '⚠️ Bot does not have access to the guides channel. Please check bot permissions and channel ID.',
-            { feature: 'guides' }
+          guidesLogger.warn(
+            '⚠️ Bot does not have access to the guides channel. Please check bot permissions and channel ID.'
           );
         } else {
-          log('error', '❌ Failed to sync guides', {
-            feature: 'guides',
+          guidesLogger.error('❌ Failed to sync guides', {
             error,
           });
         }
       } else {
-        log('error', '❌ Failed to sync guides', {
-          feature: 'guides',
+        guidesLogger.error('❌ Failed to sync guides', {
           error,
         });
       }
@@ -84,26 +76,29 @@ export const readyEvent = createEvent(
     try {
       initializeAdventScheduler();
     } catch (error) {
-      log('error', '❌ Failed to initialize Advent of Code scheduler', {
-        feature: 'advent-of-code',
-        error,
-      });
+      adventOfCodeLogger.error(
+        '❌ Failed to initialize Advent of Code scheduler',
+        {
+          error,
+        }
+      );
     }
 
     try {
       initializeShowcaseDigestScheduler();
     } catch (error) {
-      log('error', 'Failed to initialize showcase digest scheduler', {
-        feature: 'showcase-digest',
-        error,
-      });
+      showcaseDigestLogger.error(
+        'Failed to initialize showcase digest scheduler',
+        {
+          error,
+        }
+      );
     }
 
     try {
       initializeActivityRetentionScheduler();
     } catch (error) {
-      log('error', 'Failed to initialize activity retention scheduler', {
-        feature: 'ready',
+      logger.error('Failed to initialize activity retention scheduler', {
         error,
       });
     }
@@ -112,10 +107,9 @@ export const readyEvent = createEvent(
     try {
       await syncArchiveCategoryChannels();
     } catch (error) {
-      log(
-        'error',
+      archiveChannelsLogger.error(
         '❌ Failed to ensure archived channels are properly archived',
-        { feature: 'archive-channels', error }
+        { error }
       );
     }
 

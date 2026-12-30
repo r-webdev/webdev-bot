@@ -72,9 +72,9 @@ const sendToIngest = (
 /**
  * Logs to the console and, when both an ingest token and endpoint are
  * configured, fire-and-forget POSTs the entry to the logging service.
- * Network failures never propagate. metadata must contain at least one
- * attribute; pass the feature name as `feature` to keep the console prefix
- * filterable.
+ * Network failures never propagate. Prefer `createLogger` at call sites;
+ * pass the feature name as `feature` in metadata to keep the console
+ * prefix filterable.
  */
 export const log = (
   level: LogLevel,
@@ -93,3 +93,23 @@ export const log = (
 
   sendToIngest(level, message, timestamp, metadata);
 };
+
+type Logger = {
+  [K in LogLevel]: (message: string, metadata?: LogMetadata) => void;
+};
+
+/**
+ * Creates a logger bound to a feature name. Every entry is prefixed with
+ * `[feature]` so logs can be filtered by feature name. Levels delegate to
+ * `log`, passing the feature through metadata.
+ */
+export const createLogger = (feature: string): Logger => ({
+  debug: (message, metadata = {}) =>
+    log('debug', message, { feature, ...metadata }),
+  info: (message, metadata = {}) =>
+    log('info', message, { feature, ...metadata }),
+  warn: (message, metadata = {}) =>
+    log('warn', message, { feature, ...metadata }),
+  error: (message, metadata = {}) =>
+    log('error', message, { feature, ...metadata }),
+});

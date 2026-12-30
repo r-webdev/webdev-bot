@@ -6,12 +6,14 @@ import {
   Message,
   MessageReaction,
 } from 'discord.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
 import {
   MAX_VOTABLE_POSTS,
   RESULTS_AFTER_DAYS,
   VOTE_EMOJIS,
 } from './config.js';
+
+const logger = createLogger('showcase-digest');
 
 export type Post = { id: string; messageCount: number; likes: number };
 
@@ -67,13 +69,9 @@ export const convertPosts = async (
   return settled.flatMap((result) => {
     if (result.status === 'rejected') {
       if (result.reason instanceof ShowcaseDigestValidationError) {
-        log('error', result.reason.message, {
-          feature: 'showcase-digest',
-          error: result.reason,
-        });
+        logger.error(result.reason.message, { error: result.reason });
       } else {
-        log('error', 'Unexpected error in scheduled showcase digest', {
-          feature: 'showcase-digest',
+        logger.error('Unexpected error in scheduled showcase digest', {
           error: result.reason,
         });
       }
@@ -91,9 +89,7 @@ export const filterPostsByCreationTime = (
   return posts.filter((post) => {
     const creationTime = post.createdAt?.getTime();
     if (!creationTime) {
-      log('error', 'Creation time is missing from post on showcase-digest', {
-        feature: 'showcase-digest',
-      });
+      logger.error('Creation time is missing from post on showcase-digest');
       return false;
     }
     return creationTime > now - DAY * lookbackN;

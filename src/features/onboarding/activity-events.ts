@@ -1,7 +1,7 @@
 import { createEvent } from '@/common/events/create-event.js';
 import { prisma } from '@/db/prisma.js';
 import { config } from '@/env.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
 import {
   Events,
   type Message,
@@ -11,6 +11,8 @@ import {
 import * as cron from 'node-cron';
 import { deleteExpiredActivityDays, recordActivity } from './activity.js';
 import { isExemptFromLevels } from './exemptions.js';
+
+const logger = createLogger('onboarding/activity');
 
 const isDormant = async (userId: string): Promise<boolean> => {
   const row = await prisma.memberProgress.findUnique({
@@ -97,9 +99,7 @@ export const voiceStateUpdateActivityEvent = createEvent(
 const runRetentionCleanup = async (): Promise<void> => {
   const deleted = await deleteExpiredActivityDays(new Date());
   if (deleted > 0) {
-    log('info', `Deleted ${deleted} expired activity day(s)`, {
-      feature: 'onboarding/activity',
-    });
+    logger.info(`Deleted ${deleted} expired activity day(s)`);
   }
 };
 
@@ -111,17 +111,14 @@ export const initializeActivityRetentionScheduler = (): void => {
     '0 3 * * *',
     () => {
       runRetentionCleanup().catch((error) => {
-        log('error', 'Failed to run activity retention cleanup', {
-          feature: 'onboarding/activity',
+        logger.error('Failed to run activity retention cleanup', {
           error,
         });
       });
     },
     { timezone: 'UTC' }
   );
-  log(
-    'info',
-    'Activity retention scheduler initialized (daily at 03:00 UTC, 4-month retention)',
-    { feature: 'onboarding/activity' }
+  logger.info(
+    'Activity retention scheduler initialized (daily at 03:00 UTC, 4-month retention)'
   );
 };

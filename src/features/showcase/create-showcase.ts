@@ -24,7 +24,9 @@ import { deleteShowcase, deleteShowcaseModal } from './delete-showcase.js';
 import { editShowcaseInteraction } from './edit-showcase.js';
 import { buildShowcaseModal, createShowcaseMessageContent } from './util.js';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('showcase');
 
 export const showModal = async (
   interaction: ButtonInteraction | ChatInputCommandInteraction
@@ -37,10 +39,7 @@ export const showModal = async (
 
     await interaction.showModal(modal);
   } catch (error) {
-    log('error', 'Error showing showcase modal', {
-      feature: 'showcase',
-      error,
-    });
+    logger.error('Error showing showcase modal', { error });
     await interaction.reply({
       content:
         'There was an error showing the showcase modal. Please try again later.',
@@ -144,20 +143,14 @@ const modalHandler: ModalSubmitInteraction = {
           silent: true,
         });
       } catch (error) {
-        log('error', 'Failed to log showcase creation', {
-          feature: 'showcase',
-          error,
-        });
+        logger.error('Failed to log showcase creation', { error });
       }
 
       await interaction.editReply({
         content: `Your project has been showcased successfully! You can view it here: ${thread.url}`,
       });
     } catch (error) {
-      log('error', 'Error creating showcase thread', {
-        feature: 'showcase',
-        error,
-      });
+      logger.error('Error creating showcase thread', { error });
       await interaction.editReply({
         content:
           'There was an error showcasing your project. Please try again later.',

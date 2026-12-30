@@ -1,7 +1,7 @@
 import * as cron from 'node-cron';
 import { SERVER_CHANNELS } from '@/constants/channels.js';
 import { prisma } from '@/db/prisma.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
 import {
   EVENT_TIME_ZONE,
   type AdventPostStep,
@@ -10,6 +10,8 @@ import {
   getPostContent,
   getThreadTitle,
 } from './advent-calendar.js';
+
+const logger = createLogger('advent-of-code');
 
 const createPost = async (step: AdventPostStep): Promise<void> => {
   const title = getThreadTitle(step.year, step.day);
@@ -22,9 +24,7 @@ const createPost = async (step: AdventPostStep): Promise<void> => {
     data: { year: step.year, day: step.day, threadId: thread.id },
   });
 
-  log('info', `✅ Created Advent of Code post: ${title}`, {
-    feature: 'advent-of-code',
-  });
+  logger.info(`✅ Created Advent of Code post: ${title}`);
 };
 
 const revealPost = async (
@@ -54,9 +54,7 @@ const revealPost = async (
   }
 
   await starterMessage.edit({ content });
-  log('info', `✅ Revealed Advent of Code day ${step.day} for ${step.year}`, {
-    feature: 'advent-of-code',
-  });
+  logger.info(`✅ Revealed Advent of Code day ${step.day} for ${step.year}`);
 };
 
 const processAdventPostStep = async (step: AdventPostStep): Promise<void> => {
@@ -80,10 +78,9 @@ const runAdventPostCheck = async (): Promise<void> => {
 
   for (const step of steps) {
     await processAdventPostStep(step).catch((error) => {
-      log(
-        'error',
+      logger.error(
         `❌ Failed to process Advent of Code day ${step.day} for ${step.year}`,
-        { feature: 'advent-of-code', error }
+        { error }
       );
     });
   }
@@ -91,8 +88,7 @@ const runAdventPostCheck = async (): Promise<void> => {
 
 const runScheduledAdventPostCheck = (): void => {
   runAdventPostCheck().catch((error) => {
-    log('error', '❌ Failed to check Advent of Code posts', {
-      feature: 'advent-of-code',
+    logger.error('❌ Failed to check Advent of Code posts', {
       error,
     });
   });
@@ -103,9 +99,7 @@ const runScheduledAdventPostCheck = (): void => {
  * link when the day opens, and re-checks daily at midnight EST.
  */
 export function initializeAdventScheduler(): void {
-  log('info', '🎄 Initializing Advent of Code scheduler...', {
-    feature: 'advent-of-code',
-  });
+  logger.info('🎄 Initializing Advent of Code scheduler...');
 
   runScheduledAdventPostCheck();
 
@@ -113,9 +107,7 @@ export function initializeAdventScheduler(): void {
     timezone: EVENT_TIME_ZONE,
   });
 
-  log(
-    'info',
-    '✅ Advent of Code scheduler initialized (runs daily at midnight EST)',
-    { feature: 'advent-of-code' }
+  logger.info(
+    '✅ Advent of Code scheduler initialized (runs daily at midnight EST)'
   );
 }

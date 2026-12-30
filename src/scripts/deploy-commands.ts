@@ -6,10 +6,12 @@ import {
 import { commands } from '@/common/commands/index.js';
 import { config } from '@/env.js';
 import { pathToFileURL } from 'node:url';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('deploy-commands');
 
 export async function deployCommands() {
-  log('info', 'Deploying commands...', { feature: 'deploy-commands' });
+  logger.info('Deploying commands...');
   const commandData = [...commands.values()].map((command) => command.data);
 
   const rest = new REST({ version: '10' }).setToken(config.discord.token);
@@ -24,14 +26,11 @@ export async function deployCommands() {
         body: commandData,
       }
     )) as RESTPutAPIApplicationCommandsResult;
-    log(
-      'info',
-      `✅ Successfully deployed ${result.length} commands to guild ${config.discord.serverId}`,
-      { feature: 'deploy-commands' }
+    logger.info(
+      `✅ Successfully deployed ${result.length} commands to guild ${config.discord.serverId}`
     );
   } catch (error) {
-    log('error', '❌ Error deploying commands', {
-      feature: 'deploy-commands',
+    logger.error('❌ Error deploying commands', {
       error,
     });
   }

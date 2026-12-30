@@ -9,7 +9,9 @@ import {
 } from 'discord.js';
 import { config } from '@/env.js';
 import { parseMarkdown } from './markdown.js';
-import { log } from '@/util/logger.js';
+import { createLogger } from '@/util/logger.js';
+
+const logger = createLogger('guides');
 
 export type GuideInfo = {
   name: string;
@@ -53,9 +55,7 @@ const loadTracker = async (): Promise<GuideTracker> => {
     const content = await readFile(TRACKER_FILE, 'utf8');
     return JSON.parse(content);
   } catch {
-    log('info', 'No existing tracker file found, starting fresh', {
-      feature: 'guides',
-    });
+    logger.info('No existing tracker file found, starting fresh');
     return {};
   }
 };
@@ -101,9 +101,7 @@ const postGuideToChannel = async (
     embeds: [createGuideEmbed(guide)],
   });
 
-  log('info', `✅ Posted guide "${guide.name}" (${guide.filename})`, {
-    feature: 'guides',
-  });
+  logger.info(`✅ Posted guide "${guide.name}" (${guide.filename})`);
   return message.id;
 };
 
@@ -118,14 +116,11 @@ const editGuideMessage = async (
       embeds: [createGuideEmbed(guide)],
     });
 
-    log('info', `📝 Updated guide "${guide.name}" (${guide.filename})`, {
-      feature: 'guides',
-    });
+    logger.info(`📝 Updated guide "${guide.name}" (${guide.filename})`);
   } catch (error) {
-    log(
-      'error',
+    logger.error(
       `Failed to edit message ${messageId} for guide "${guide.name}"`,
-      { feature: 'guides', error }
+      { error }
     );
     throw error;
   }
@@ -140,12 +135,11 @@ const deleteGuideMessage = async (
     const message = await channel.messages.fetch(messageId);
     await message.delete();
 
-    log('info', `🗑️ Deleted guide "${guideName}"`, { feature: 'guides' });
+    logger.info(`🗑️ Deleted guide "${guideName}"`);
   } catch (error) {
-    log(
-      'error',
+    logger.error(
       `Failed to delete message ${messageId} for guide "${guideName}"`,
-      { feature: 'guides', error }
+      { error }
     );
   }
 };
@@ -154,7 +148,7 @@ export const syncGuidesToChannel = async (
   client: Client,
   channelId: string
 ): Promise<void> => {
-  log('info', '🔄 Starting guide synchronization...', { feature: 'guides' });
+  logger.info('🔄 Starting guide synchronization...');
 
   try {
     const channel = await client.channels.fetch(channelId);
@@ -189,10 +183,8 @@ export const syncGuidesToChannel = async (
       );
     });
 
-    log(
-      'info',
-      `📊 Found: ${newFiles.length} new, ${modifiedFiles.length} modified, ${deletedFiles.length} deleted`,
-      { feature: 'guides' }
+    logger.info(
+      `📊 Found: ${newFiles.length} new, ${modifiedFiles.length} modified, ${deletedFiles.length} deleted`
     );
 
     // Process deletions first
@@ -236,19 +228,14 @@ export const syncGuidesToChannel = async (
     const totalChanges =
       newFiles.length + modifiedFiles.length + deletedFiles.length;
     if (totalChanges === 0) {
-      log('info', '✨ All guides are up to date!', { feature: 'guides' });
+      logger.info('✨ All guides are up to date!');
     } else {
-      log(
-        'info',
-        `✅ Guide synchronization complete! Made ${totalChanges} changes.`,
-        { feature: 'guides' }
+      logger.info(
+        `✅ Guide synchronization complete! Made ${totalChanges} changes.`
       );
     }
   } catch (error) {
-    log('error', '❌ Guide synchronization failed', {
-      feature: 'guides',
-      error,
-    });
+    logger.error('❌ Guide synchronization failed', { error });
     throw error;
   }
 };
@@ -257,7 +244,7 @@ export const initializeGuidesChannel = async (
   client: Client,
   channelId: string
 ): Promise<void> => {
-  log('info', '🚀 Initializing guides channel...', { feature: 'guides' });
+  logger.info('🚀 Initializing guides channel...');
 
   // Clear existing tracker
   await saveTracker({});

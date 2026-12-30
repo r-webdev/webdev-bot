@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { log } from './util/logger.js';
+import { createLogger } from './util/logger.js';
+
+const logger = createLogger('env');
 
 function loadEnvFile(filePath: string) {
   if (!existsSync(filePath)) {
-    log('warn', `Warning: File ${filePath} not found`, { feature: 'env' });
+    logger.warn(`Warning: File ${filePath} not found`);
     return;
   }
 
@@ -25,18 +27,17 @@ function loadEnvFile(filePath: string) {
         }
       }
     }
-    log('info', `✅ Loaded: ${filePath}`, { feature: 'env' });
+    logger.info(`✅ Loaded: ${filePath}`);
   } catch (error) {
-    log('warn', `Warning: Could not load ${filePath}`, { feature: 'env' });
-    log('warn', error instanceof Error ? error.message : String(error), {
-      feature: 'env',
+    logger.warn(`Warning: Could not load ${filePath}`);
+    logger.warn(error instanceof Error ? error.message : String(error), {
       error,
     });
   }
 }
 
 const nodeEnv = process.env.NODE_ENV || 'development';
-log('info', `🌍 Environment: ${nodeEnv}`, { feature: 'env' });
+logger.info(`🌍 Environment: ${nodeEnv}`);
 
 const ENV_FILES = {
   test: join(process.cwd(), '.env.test'),
@@ -48,8 +49,6 @@ const envFile = ENV_FILES[nodeEnv as keyof typeof ENV_FILES];
 if (envFile) {
   loadEnvFile(envFile);
 } else {
-  log('error', `❌ Environment file ${nodeEnv} not found`, {
-    feature: 'env',
-  });
+  logger.error(`❌ Environment file ${nodeEnv} not found`);
   process.exit(1);
 }
