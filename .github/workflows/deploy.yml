@@ -88,6 +88,8 @@ jobs:
             cat > .env <<'EOF'
             DISCORD_TOKEN=${{ secrets.DISCORD_TOKEN }}
             CLIENT_ID=${{ secrets.CLIENT_ID }}
+            LOG_TOKEN=${{ secrets.LOG_TOKEN }}
+            LOG_ENDPOINT=${{ secrets.LOG_ENDPOINT }}
             EOF
             chmod 600 .env
 
