@@ -51,7 +51,7 @@ The bot SHALL promote a non-bot member at level 0 to level 1 on agreement. The p
 - **GIVEN** the stored level is 1, 2 or 3
 - **WHEN** the member presses Agree
 - **THEN** only that member receives a short reply such as “You’ve already agreed to the rules.”
-- **AND** the bot makes no progress or role changes and posts no welcome
+- **AND** the bot restores any missing roles from level 0 through the stored level, preserves existing roles and progress, and posts no welcome
 
 #### Scenario: Two clicks overlap
 

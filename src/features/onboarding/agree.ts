@@ -48,6 +48,7 @@ const recordAgreement = async (member: GuildMember): Promise<boolean> => {
   }
   const target = nextLevel(progress.level, LevelEvent.Agree);
   if (target === progress.level) {
+    await applyLevelRoles(await member.fetch(true), target, 'restore');
     return false;
   }
 
@@ -107,7 +108,9 @@ const handleAgree = async (interaction: ButtonInteraction) => {
     return;
   }
   if (!promoted) {
-    await interaction.editReply('You’ve already agreed to the rules.');
+    await interaction.editReply(
+      'You’ve already agreed. Your level roles are up to date.'
+    );
     return;
   }
 

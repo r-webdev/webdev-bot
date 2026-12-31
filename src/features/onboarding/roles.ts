@@ -15,7 +15,8 @@ const getLevelRoleIds = (): Record<Level, string> => {
 
 export const applyLevelRoles = async (
   member: GuildMember,
-  target: Level
+  target: Level,
+  mode: 'sync' | 'restore' = 'sync'
 ): Promise<void> => {
   const levelRoleIds = getLevelRoleIds();
 
@@ -29,7 +30,7 @@ export const applyLevelRoles = async (
         );
       }
       await addRoleToUser(member, role);
-    } else {
+    } else if (mode === 'sync') {
       await removeRoleFromUser(member, roleId);
     }
   }

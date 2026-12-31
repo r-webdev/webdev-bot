@@ -58,7 +58,11 @@ const createClick = () => {
     id: userId,
     user: { username: 'member' },
     guild: {
-      roles: { cache: new Map(['new', 'agreed'].map((id) => [id, { id }])) },
+      roles: {
+        cache: new Map(
+          ['new', 'agreed', 'regular', 'active'].map((id) => [id, { id }])
+        ),
+      },
     },
     roles: {
       cache: roles,
@@ -142,16 +146,41 @@ void it('initializes missing progress, grants cumulative roles and welcomes once
 });
 
 for (const level of [1, 2, 3]) {
-  void it(`leaves level ${level} unchanged and replies privately`, async () => {
+  void it(`restores missing level ${level} roles privately without changing progress`, async () => {
     await prisma.memberProgress.create({ data: { userId, level } });
     const { click, roles, replies, welcomes } = createClick();
+    roles.add('unrelated');
+    roles.add('new');
+    const original = await progress();
     await click();
-    assert.equal((await progress())?.level, level);
-    assert.equal(roles.size, 0);
+    assert.deepEqual(await progress(), original);
+    assert.deepEqual(
+      roles,
+      new Set([
+        'unrelated',
+        ...['new', 'agreed', 'regular', 'active'].slice(0, level + 1),
+      ])
+    );
     assert.equal(welcomes.length, 0);
     assert.match(replies[0], /already/);
   });
 }
+
+void it('only restores missing roles on repeat clicks and preserves higher roles', async () => {
+  const { click, roles, member, welcomes, replies } = createClick();
+  await click();
+  roles.delete('agreed');
+  roles.add('active');
+  await click();
+  assert.deepEqual(roles, new Set(['new', 'agreed', 'active']));
+  member.roles.add = async () => {
+    throw new Error('Unexpected role assignment');
+  };
+  await click();
+  assert.match(replies[2], /already/);
+  assert.equal(welcomes.length, 1);
+  assert.equal((await progress())?.level, 1);
+});
 
 void it('ignores disabled onboarding, other channels, bots and unknown actions', async () => {
   const { click, interaction, replies, welcomes } = createClick();
