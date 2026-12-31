@@ -3,6 +3,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   MessageFlags,
+  userMention,
   type ButtonInteraction,
   type GuildMember,
 } from 'discord.js';
@@ -11,7 +12,7 @@ import { prisma } from '@/db/prisma.js';
 import { config } from '@/env.js';
 import { customId } from '@/util/custom-id.js';
 import { createLogger } from '@/util/logger.js';
-import { buildRulesEmbed } from './config.js';
+import { buildRulesEmbed, onboardingChannelMention } from './config.js';
 import { isLevel, LevelEvent } from './constants.js';
 import { isExemptFromLevels } from './exemptions.js';
 import { nextLevel } from './level.js';
@@ -110,13 +111,13 @@ const handleAgree = async (interaction: ButtonInteraction) => {
     return;
   }
 
-  const instructions = `Run \`/onboarding\` in <#${channelIds.botCommands}> to get started.`;
+  const instructions = `Run \`/onboarding\` in ${onboardingChannelMention('botCommands')} to get started.`;
   try {
     if (!interaction.channel?.isSendable()) {
       throw new Error('Cannot send to the rules channel');
     }
     await interaction.channel.send({
-      content: `Welcome to the server, <@${userId}>! ${instructions}`,
+      content: `Welcome to the server, ${userMention(userId)}! ${instructions}`,
       allowedMentions: { users: [userId] },
     });
   } catch (error) {

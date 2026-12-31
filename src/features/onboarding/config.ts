@@ -1,7 +1,7 @@
 import { channelMention, Colors, EmbedBuilder } from 'discord.js';
 import { config } from '@/env.js';
 
-const onboardingChannelMention = (
+export const onboardingChannelMention = (
   key: keyof typeof config.onboarding.channelIds
 ) => {
   const channelId = config.onboarding.channelIds[key];
