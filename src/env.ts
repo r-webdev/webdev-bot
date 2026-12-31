@@ -43,6 +43,8 @@ const onboardingLevelRoleEnvVars: Record<Level, string> = {
 
 const onboardingEnabled = optionalEnv('ONBOARDING_ENABLED') === 'true';
 
+const onboardingChannel = onboardingEnabled ? requireEnv : optionalEnv;
+
 // Single source of truth for all configuration
 export const config = {
   discord: {
@@ -77,6 +79,10 @@ export const config = {
   },
   onboarding: {
     enabled: onboardingEnabled,
+    channelIds: {
+      rules: onboardingChannel('ONBOARDING_RULES_CHANNEL_ID'),
+      botCommands: onboardingChannel('ONBOARDING_BOT_COMMANDS_CHANNEL_ID'),
+    },
     roleIds: mapEnvVars(
       onboardingLevelRoleEnvVars,
       onboardingEnabled ? requireEnv : optionalEnv

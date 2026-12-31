@@ -1,3 +1,4 @@
+import '@/features/onboarding/agree.js';
 import { ApplicationCommandType, Events, MessageFlags } from 'discord.js';
 import { commands } from '@/common/commands/index.js';
 import { createEvent } from '@/common/events/create-event.js';
