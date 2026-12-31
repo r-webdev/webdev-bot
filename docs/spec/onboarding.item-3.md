@@ -43,7 +43,7 @@ The bot SHALL promote a non-bot member at level 0 to level 1 on agreement. The p
 - **GIVEN** a member has a level 0 progress row
 - **WHEN** they press Agree in the rules channel
 - **THEN** their stored level becomes 1 and they hold level roles 0 and 1
-- **AND** the bot posts one public welcome in that same channel mentioning the member and directing them to run `/onboarding` in the configured #bot-commands channel
+- **AND** the bot sends one ephemeral welcome visible only to the member, directing them to run `/onboarding` in the configured #bot-commands channel
 - **AND** unrelated roles and progress fields remain unchanged
 
 #### Scenario: A member has already agreed
@@ -56,7 +56,7 @@ The bot SHALL promote a non-bot member at level 0 to level 1 on agreement. The p
 #### Scenario: Two clicks overlap
 
 - **WHEN** two interactions attempt the same level 0 promotion concurrently
-- **THEN** only one transition succeeds and only its handler posts a welcome
+- **THEN** only one transition succeeds and only its handler sends a private welcome
 - **AND** the other interaction receives a private reply
 
 ## Implementation changes
@@ -77,9 +77,9 @@ Apply roles before persisting the promotion, following item 1's role-first join 
 
 1. Acknowledge privately before slow operations. After eligibility checks, create missing progress at level 0 by user ID without overwriting an existing row. If the stored level is invalid, log the problem and reply privately without changing roles.
 2. For eligible members, apply level 1 roles. On failure, keep progress at 0 so another click can retry.
-3. Conditionally update `member_progress` by user ID and level 0. Only the handler that updates one row sends the public welcome. Concurrent clicks may repeat idempotent role operations.
+3. Conditionally update `member_progress` by user ID and level 0. Only the handler that updates one row sends the private welcome. Concurrent clicks may repeat idempotent role operations.
 4. If the write fails or loses a race, reload progress and reconcile roles to the stored level. Log any unresolved mismatch for moderator repair. Discord and SQLite cannot commit atomically.
-5. If the welcome fails after promotion, retain the agreement, log the failure and give the member the command privately. Avoid a second promotion or an automatic duplicate welcome.
+5. If the welcome fails after promotion, retain the agreement, log the failure and keep all replies private. Avoid a second promotion or an automatic duplicate welcome.
 
 ## Delivery boundaries
 
@@ -89,9 +89,9 @@ Apply roles before persisting the promotion, following item 1's role-first join 
 
 ## Verification
 
-- Exercise levels 0–3, bots, disabled onboarding, wrong channel, unknown actions, missing progress, overlapping clicks and each failure above. Verify that only the winning transition sends a public message.
+- Exercise levels 0–3, bots, disabled onboarding, wrong channel, unknown actions, missing progress, overlapping clicks and each failure above. Verify that only the winning transition sends a private welcome and no click posts publicly.
 - Check enabled and disabled channel configuration. Run `pnpm lint`, `pnpm fmt:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:ci` for the implementation.
-- In a test guild, post the message once, restart the bot and click with a level 0 account. Check stored progress, role membership, actual channel access and both mentions. Click again and verify the second reply is private.
+- In a test guild, post the message once, restart the bot and click with a level 0 account. Check stored progress, role membership, actual channel access and the private welcome with its channel mention. Click again and verify the second reply is private.
 
 ## Pull request note
 

@@ -52,7 +52,7 @@ after(async () => {
 
 const createClick = () => {
   const replies: string[] = [];
-  const welcomes: string[] = [];
+  const publicMessages: string[] = [];
   const roles = new Set<string>();
   const member = {
     id: userId,
@@ -78,7 +78,8 @@ const createClick = () => {
     guild: { members: { fetch: async () => member } },
     channel: {
       isSendable: () => true,
-      send: async ({ content }: { content: string }) => welcomes.push(content),
+      send: async ({ content }: { content: string }) =>
+        publicMessages.push(content),
     },
     deferReply: async ({ flags }: { flags: number }) =>
       assert.equal(flags, MessageFlags.Ephemeral),
@@ -86,7 +87,7 @@ const createClick = () => {
   };
   const click = () =>
     handleButtonInteraction(interaction as unknown as ButtonInteraction);
-  return { interaction, member, roles, replies, welcomes, click };
+  return { interaction, member, roles, replies, publicMessages, click };
 };
 
 void it('includes all nine rules, reporting instructions and onboarding guidance', () => {
@@ -135,20 +136,20 @@ void it('builds the same persistent button consumed by the startup registry', ()
   });
 });
 
-void it('initializes missing progress, grants cumulative roles and welcomes once across concurrent clicks', async () => {
-  const { click, roles, replies, welcomes } = createClick();
+void it('initializes missing progress, grants cumulative roles and welcomes privately once across concurrent clicks', async () => {
+  const { click, roles, replies, publicMessages } = createClick();
   await Promise.all([click(), click()]);
   assert.equal((await progress())?.level, 1);
   assert.deepEqual(roles, new Set(['new', 'agreed']));
-  assert.equal(welcomes.length, 1);
-  assert.match(welcomes[0], /<@123>.*\/onboarding.*<#commands>/);
+  assert.equal(publicMessages.length, 0);
+  assert.equal(replies.filter((reply) => reply.includes('Welcome')).length, 1);
   assert.equal(replies.filter((reply) => reply.includes('already')).length, 1);
 });
 
 for (const level of [1, 2, 3]) {
   void it(`restores missing level ${level} roles privately without changing progress`, async () => {
     await prisma.memberProgress.create({ data: { userId, level } });
-    const { click, roles, replies, welcomes } = createClick();
+    const { click, roles, replies, publicMessages } = createClick();
     roles.add('unrelated');
     roles.add('new');
     const original = await progress();
@@ -161,13 +162,13 @@ for (const level of [1, 2, 3]) {
         ...['new', 'agreed', 'regular', 'active'].slice(0, level + 1),
       ])
     );
-    assert.equal(welcomes.length, 0);
+    assert.equal(publicMessages.length, 0);
     assert.match(replies[0], /already/);
   });
 }
 
 void it('only restores missing roles on repeat clicks and preserves higher roles', async () => {
-  const { click, roles, member, welcomes, replies } = createClick();
+  const { click, roles, member, publicMessages, replies } = createClick();
   await click();
   roles.delete('agreed');
   roles.add('active');
@@ -178,12 +179,12 @@ void it('only restores missing roles on repeat clicks and preserves higher roles
   };
   await click();
   assert.match(replies[2], /already/);
-  assert.equal(welcomes.length, 1);
+  assert.equal(publicMessages.length, 0);
   assert.equal((await progress())?.level, 1);
 });
 
 void it('ignores disabled onboarding, other channels, bots and unknown actions', async () => {
-  const { click, interaction, replies, welcomes } = createClick();
+  const { click, interaction, replies, publicMessages } = createClick();
   config.onboarding.enabled = false;
   assert.throws(buildAgreeMessage, /Onboarding channel unavailable/);
   await click();
@@ -197,23 +198,23 @@ void it('ignores disabled onboarding, other channels, bots and unknown actions',
   interaction.customId = 'onboarding:other';
   await click();
   assert.equal(await progress(), null);
-  assert.deepEqual([...replies, ...welcomes], []);
+  assert.deepEqual([...replies, ...publicMessages], []);
 });
 
 void it('leaves failed role assignments at level zero for retry', async () => {
-  const { member, click, replies, welcomes } = createClick();
+  const { member, click, replies, publicMessages } = createClick();
   member.guild.roles.cache.delete('agreed');
   await click();
   assert.equal((await progress())?.level, 0);
   assert.match(replies[0], /try again/);
-  assert.equal(welcomes.length, 0);
+  assert.equal(publicMessages.length, 0);
   member.guild.roles.cache.set('agreed', { id: 'agreed' });
   await click();
   assert.equal((await progress())?.level, 1);
 });
 
 void it('restores level zero roles after a failed progress write', async () => {
-  const { click, roles, replies, welcomes } = createClick();
+  const { click, roles, replies, publicMessages } = createClick();
   await prisma.$executeRawUnsafe(
     "CREATE TRIGGER reject_update BEFORE UPDATE ON member_progress BEGIN SELECT RAISE(ABORT, 'failed'); END"
   );
@@ -222,20 +223,23 @@ void it('restores level zero roles after a failed progress write', async () => {
     assert.equal((await progress())?.level, 0);
     assert.deepEqual(roles, new Set(['new']));
     assert.match(replies[0], /try again/);
-    assert.equal(welcomes.length, 0);
+    assert.equal(publicMessages.length, 0);
   } finally {
     await prisma.$executeRawUnsafe('DROP TRIGGER reject_update');
   }
 });
 
-void it('keeps the promotion and sends instructions privately if posting fails', async () => {
-  const { interaction, click, replies } = createClick();
-  interaction.channel.send = async () => {
-    throw new Error('Cannot post');
+void it('welcomes first-time members only through the ephemeral reply', async () => {
+  const { click, replies, publicMessages, interaction } = createClick();
+  let deferredFlags = 0;
+  interaction.deferReply = async ({ flags }) => {
+    deferredFlags = flags;
   };
   await click();
-  assert.equal((await progress())?.level, 1);
-  assert.match(replies[0], /\/onboarding.*<#commands>/);
+  assert.equal(deferredFlags, MessageFlags.Ephemeral);
+  assert.equal(publicMessages.length, 0);
+  assert.equal(replies.length, 1);
+  assert.match(replies[0], /Welcome.*\/onboarding.*<#commands>/);
 });
 
 const createRulesCommand = (ownerId = 'owner') => {

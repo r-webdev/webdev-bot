@@ -3,7 +3,6 @@ import {
   ButtonBuilder,
   ButtonStyle,
   MessageFlags,
-  userMention,
   type ButtonInteraction,
   type GuildMember,
 } from 'discord.js';
@@ -114,24 +113,9 @@ const handleAgree = async (interaction: ButtonInteraction) => {
     return;
   }
 
-  const instructions = `Run \`/onboarding\` in ${onboardingChannelMention('botCommands')} to get started.`;
-  try {
-    if (!interaction.channel?.isSendable()) {
-      throw new Error('Cannot send to the rules channel');
-    }
-    await interaction.channel.send({
-      content: `Welcome to the server, ${userMention(userId)}! ${instructions}`,
-      allowedMentions: { users: [userId] },
-    });
-  } catch (error) {
-    logger.error('Could not send public welcome', {
-      userId,
-      error: String(error),
-    });
-    await interaction.editReply(`Welcome! ${instructions}`);
-    return;
-  }
-  await interaction.editReply('Thanks for agreeing to the rules!');
+  await interaction.editReply(
+    `Welcome to the server! Run \`/onboarding\` in ${onboardingChannelMention('botCommands')} to get started.`
+  );
 };
 
 registerButtonSubmitInteraction({
