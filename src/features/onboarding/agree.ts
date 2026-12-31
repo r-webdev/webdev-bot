@@ -11,7 +11,7 @@ import { prisma } from '@/db/prisma.js';
 import { config } from '@/env.js';
 import { customId } from '@/util/custom-id.js';
 import { createLogger } from '@/util/logger.js';
-import { rulesText } from './config.js';
+import { buildRulesEmbed } from './config.js';
 import { isLevel, LevelEvent } from './constants.js';
 import { isExemptFromLevels } from './exemptions.js';
 import { nextLevel } from './level.js';
@@ -21,7 +21,7 @@ const logger = createLogger('onboarding/agree');
 const agreeId = customId('onboarding', 'agree');
 
 export const buildAgreeMessage = () => ({
-  content: rulesText,
+  embeds: [buildRulesEmbed()],
   components: [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()

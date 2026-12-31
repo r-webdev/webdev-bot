@@ -43,7 +43,9 @@ const onboardingLevelRoleEnvVars: Record<Level, string> = {
 
 const onboardingEnabled = optionalEnv('ONBOARDING_ENABLED') === 'true';
 
-const onboardingChannel = onboardingEnabled ? requireEnv : optionalEnv;
+const requireWhenOnboardingEnabled = onboardingEnabled
+  ? requireEnv
+  : optionalEnv;
 
 // Single source of truth for all configuration
 export const config = {
@@ -80,12 +82,23 @@ export const config = {
   onboarding: {
     enabled: onboardingEnabled,
     channelIds: {
-      rules: onboardingChannel('ONBOARDING_RULES_CHANNEL_ID'),
-      botCommands: onboardingChannel('ONBOARDING_BOT_COMMANDS_CHANNEL_ID'),
+      rules: requireWhenOnboardingEnabled('ONBOARDING_RULES_CHANNEL_ID'),
+      botCommands: requireWhenOnboardingEnabled(
+        'ONBOARDING_BOT_COMMANDS_CHANNEL_ID'
+      ),
+      messageMods: requireWhenOnboardingEnabled(
+        'ONBOARDING_MESSAGE_MODS_CHANNEL_ID'
+      ),
+      general: requireWhenOnboardingEnabled('ONBOARDING_GENERAL_CHANNEL_ID'),
+      howToGetHelp: requireWhenOnboardingEnabled(
+        'ONBOARDING_HOW_TO_GET_HELP_CHANNEL_ID'
+      ),
+      help: requireWhenOnboardingEnabled('ONBOARDING_HELP_CHANNEL_ID'),
+      ai: requireWhenOnboardingEnabled('ONBOARDING_AI_CHANNEL_ID'),
     },
     roleIds: mapEnvVars(
       onboardingLevelRoleEnvVars,
-      onboardingEnabled ? requireEnv : optionalEnv
+      requireWhenOnboardingEnabled
     ),
   },
   databaseUrl: requireEnv('DATABASE_URL'),

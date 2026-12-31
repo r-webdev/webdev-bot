@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, it } from 'node:test';
 import { MessageFlags, type ButtonInteraction } from 'discord.js';
 import { handleButtonInteraction } from '@/common/interactions/button-interaction.js';
-import { rulesText } from './config.js';
 
 const requiredEnvVars = [
   'DISCORD_TOKEN',
@@ -35,6 +34,11 @@ process.env.MODERATORS_ROLE_IDS = 'mod-role-id';
 Object.assign(process.env, {
   DATABASE_URL: 'file::memory:',
   ONBOARDING_ENABLED: 'true',
+  ONBOARDING_MESSAGE_MODS_CHANNEL_ID: '101',
+  ONBOARDING_GENERAL_CHANNEL_ID: '102',
+  ONBOARDING_HOW_TO_GET_HELP_CHANNEL_ID: '103',
+  ONBOARDING_HELP_CHANNEL_ID: '104',
+  ONBOARDING_AI_CHANNEL_ID: '105',
   ONBOARDING_RULES_CHANNEL_ID: 'rules',
   ONBOARDING_BOT_COMMANDS_CHANNEL_ID: 'commands',
   ONBOARDING_LEVEL_0_ROLE_ID: 'new',
@@ -100,9 +104,44 @@ const createClick = () => {
   return { interaction, member, roles, replies, welcomes, click };
 };
 
+void it('includes all nine rules, reporting instructions and onboarding guidance', () => {
+  const { embeds } = buildAgreeMessage();
+  assert.equal(embeds.length, 1);
+  const embed = embeds[0].toJSON();
+  assert.equal(embed.title, 'Rules');
+  assert.deepEqual(embed.description?.match(/^\d+\./gm), [
+    '1.',
+    '2.',
+    '3.',
+    '4.',
+    '5.',
+    '6.',
+    '7.',
+    '8.',
+    '9.',
+  ]);
+  assert.match(embed.description ?? '', /<#101>/);
+  assert.deepEqual(
+    embed.fields?.map((field) => field.name),
+    ['Further Guidelines', 'Next Steps']
+  );
+  assert.match(embed.fields?.[0].value ?? '', /AI Answer Distributor/);
+  assert.ok(
+    embed.fields?.[0].value.includes(`<#${config.channelIds.showcase}>`)
+  );
+  assert.ok(
+    embed.fields?.[0].value.includes(`<#${config.channelIds.showcaseRules}>`)
+  );
+  assert.match(
+    embed.fields?.[1].value ?? '',
+    /<#102>.*<#103>.*<#104>.*<#105>/s
+  );
+  assert.match(embed.footer?.text ?? '', /Agree/);
+});
+
 void it('builds the same persistent button consumed by the startup registry', () => {
   const message = buildAgreeMessage();
-  assert.equal(message.content, rulesText);
+
   assert.equal(message.components.length, 1);
   assert.equal(message.components[0].components.length, 1);
   assert.partialDeepStrictEqual(message.components[0].components[0].toJSON(), {
@@ -136,6 +175,7 @@ for (const level of [1, 2, 3]) {
 void it('ignores disabled onboarding, other channels, bots and unknown actions', async () => {
   const { click, interaction, replies, welcomes } = createClick();
   config.onboarding.enabled = false;
+  assert.throws(buildAgreeMessage, /Onboarding channel unavailable/);
   await click();
   config.onboarding.enabled = true;
   interaction.channelId = 'other';
