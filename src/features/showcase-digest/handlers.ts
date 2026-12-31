@@ -218,7 +218,7 @@ export const processShowcaseDigestResults = async (
   try {
     await syncShowcaseWinnerRole(digestChannel.guild, winnerPostIds);
   } catch (error) {
-    logger.error('Failed to update the Showcase Winner role:', error);
+    logger.error('Failed to update the Showcase Winner role', { error });
   }
 };
 
@@ -245,7 +245,7 @@ export const fetchPostAuthorIds = async (
         authorIds.add(authorId);
       }
     } catch (error) {
-      logger.warn(`Could not fetch showcase post ${postId}:`, error);
+      logger.warn(`Could not fetch showcase post ${postId}`, { error });
     }
   }
   return authorIds;
