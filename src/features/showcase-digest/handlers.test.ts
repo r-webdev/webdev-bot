@@ -188,14 +188,14 @@ void describe('fetchPostAuthorIds', () => {
 void describe('syncShowcaseWinnerRole', () => {
   void it('removes the role from previous winners before granting new winners', async () => {
     const { guild, calls } = createMockGuild({
+      cachedRoleHolderIds: ['2001'],
       posts: {
-        old1: { ownerId: BOT_ID, starterContent: showcaseContent('2001') },
         new1: { ownerId: BOT_ID, starterContent: showcaseContent('2002') },
       },
       members: { '2001': { hasRole: true }, '2002': { hasRole: false } },
     });
 
-    await syncShowcaseWinnerRole(guild, ['old1'], ['new1']);
+    await syncShowcaseWinnerRole(guild, ['new1']);
 
     assert.deepEqual(calls, [
       { action: 'remove', userId: '2001' },
@@ -207,9 +207,10 @@ void describe('syncShowcaseWinnerRole', () => {
     const { guild, calls } = createMockGuild({
       posts: { p1: { ownerId: '1001' } },
       members: { '1001': { hasRole: true } },
+      cachedRoleHolderIds: ['1001'],
     });
 
-    await syncShowcaseWinnerRole(guild, ['p1'], ['p1']);
+    await syncShowcaseWinnerRole(guild, ['p1']);
 
     assert.deepEqual(calls, [
       { action: 'remove', userId: '1001' },
@@ -226,7 +227,7 @@ void describe('syncShowcaseWinnerRole', () => {
       cachedRoleHolderIds: [BOT_ID, '3001'],
     });
 
-    await syncShowcaseWinnerRole(guild, [], []);
+    await syncShowcaseWinnerRole(guild, []);
 
     assert.deepEqual(calls, [
       { action: 'remove', userId: BOT_ID },
@@ -236,11 +237,11 @@ void describe('syncShowcaseWinnerRole', () => {
 
   void it('does not call remove for previous winners without the role', async () => {
     const { guild, calls } = createMockGuild({
-      posts: { p1: { ownerId: '1001' } },
+      cachedRoleHolderIds: ['1001', 'missing'],
       members: { '1001': { hasRole: false } },
     });
 
-    await syncShowcaseWinnerRole(guild, ['p1'], []);
+    await syncShowcaseWinnerRole(guild, []);
 
     assert.deepEqual(calls, []);
   });
@@ -251,7 +252,7 @@ void describe('syncShowcaseWinnerRole', () => {
       members: { '1002': { hasRole: false } },
     });
 
-    await syncShowcaseWinnerRole(guild, [], ['p1', 'p2']);
+    await syncShowcaseWinnerRole(guild, ['p1', 'p2']);
 
     assert.deepEqual(calls, [{ action: 'add', userId: '1002' }]);
   });

@@ -205,12 +205,6 @@ export const processShowcaseDigestResults = async (
     )
   );
 
-  const previousResultsMessage = recentMessages.find(
-    (message) => message.author.id === botId && isResultsMessage(message)
-  );
-  const previousWinnerPostIds = previousResultsMessage
-    ? parseDigestPostIds(previousResultsMessage).slice(0, topCount)
-    : [];
   const winnerPostIds = topResults
     .filter((result) => result.votes > 0)
     .map((result) => result.postId);
@@ -222,11 +216,7 @@ export const processShowcaseDigestResults = async (
   });
 
   try {
-    await syncShowcaseWinnerRole(
-      digestChannel.guild,
-      previousWinnerPostIds,
-      winnerPostIds
-    );
+    await syncShowcaseWinnerRole(digestChannel.guild, winnerPostIds);
   } catch (error) {
     logger.error('Failed to update the Showcase Winner role:', error);
   }
@@ -277,21 +267,15 @@ const fetchMember = async (
 
 export const syncShowcaseWinnerRole = async (
   guild: Guild,
-  previousWinnerPostIds: string[],
   winnerPostIds: string[]
 ): Promise<void> => {
   const roleId = config.roleIds.showcaseWinner;
 
-  const previousHolderIds = await fetchPostAuthorIds(
-    guild,
-    previousWinnerPostIds
-  );
   const role = await guild.roles.fetch(roleId);
-
-  role?.members.forEach((member) => previousHolderIds.add(member.id));
+  const previousHolderIds = [...(role?.members.keys() ?? [])];
 
   await Promise.all(
-    [...previousHolderIds].map(async (userId) => {
+    previousHolderIds.map(async (userId) => {
       const member = await fetchMember(guild, userId);
       if (member?.roles.cache.has(roleId)) {
         await member.roles.remove(roleId, 'Showcase digest voting concluded');
@@ -306,7 +290,7 @@ export const syncShowcaseWinnerRole = async (
   }
 
   logger.info(
-    `Showcase Winner role removed from ${previousHolderIds.size} previous holder(s) and granted to ${winnerIds.size} winner(s).`
+    `Showcase Winner role removed from ${previousHolderIds.length} previous holder(s) and granted to ${winnerIds.size} winner(s).`
   );
 };
 
