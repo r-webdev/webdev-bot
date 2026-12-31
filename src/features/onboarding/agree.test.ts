@@ -2,7 +2,13 @@ import './test-environment.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, it } from 'node:test';
-import { MessageFlags, type ButtonInteraction } from 'discord.js';
+import {
+  MessageFlags,
+  PermissionFlagsBits,
+  type ChatInputCommandInteraction,
+  type ButtonInteraction,
+} from 'discord.js';
+import { ErrorMessages } from '@/error-messages/index.js';
 import { handleButtonInteraction } from '@/common/interactions/button-interaction.js';
 
 Object.assign(process.env, {
@@ -21,6 +27,7 @@ Object.assign(process.env, {
   ONBOARDING_LEVEL_3_ROLE_ID: 'active',
 });
 
+const { sendRulesCommand } = await import('./send-rules.js');
 const { buildAgreeMessage } = await import('./agree.js');
 const { config } = await import('@/env.js');
 const { prisma } = await import('@/db/prisma.js');
@@ -200,4 +207,87 @@ void it('keeps the promotion and sends instructions privately if posting fails',
   await click();
   assert.equal((await progress())?.level, 1);
   assert.match(replies[0], /\/onboarding.*<#commands>/);
+});
+
+const createRulesCommand = (ownerId = 'owner') => {
+  const replies: unknown[] = [];
+  const posts: ReturnType<typeof buildAgreeMessage>[] = [];
+  const roles = new Set<string>();
+  const channel = {
+    isSendable: () => true,
+    send: async (message: ReturnType<typeof buildAgreeMessage>) =>
+      posts.push(message),
+  };
+  const interaction = {
+    inCachedGuild: () => true,
+    member: {
+      id: userId,
+      guild: { ownerId },
+      roles: { cache: roles },
+      permissions: { has: () => false },
+    },
+    guild: {
+      channels: {
+        fetch: async (id: string) => {
+          assert.equal(id, 'rules');
+          return channel;
+        },
+      },
+    },
+    deferReply: async ({ flags }: { flags: number }) =>
+      assert.equal(flags, MessageFlags.Ephemeral),
+    editReply: async ({
+      flags,
+      components,
+    }: {
+      flags: number;
+      components: unknown[];
+    }) => {
+      assert.equal(flags, MessageFlags.IsComponentsV2);
+      replies.push(...components);
+    },
+  };
+  const execute = () =>
+    sendRulesCommand.execute(
+      interaction as unknown as ChatInputCommandInteraction
+    );
+  return { execute, roles, posts, replies, channel };
+};
+
+void it('restricts /send-rules at registration and denies non-staff members at runtime', async () => {
+  assert.equal(
+    sendRulesCommand.data.default_member_permissions,
+    PermissionFlagsBits.ModerateMembers.toString()
+  );
+  const { execute, posts, replies } = createRulesCommand();
+  await execute();
+  assert.equal(posts.length, 0);
+  assert.equal(replies[0], ErrorMessages.User.MissingPermissions);
+});
+
+void it('lets the server owner post the rules without a moderator role', async () => {
+  const { execute, posts } = createRulesCommand(userId);
+  await execute();
+  assert.deepEqual(posts, [buildAgreeMessage()]);
+});
+
+void it('lets moderators post the complete agreement message in the configured rules channel', async () => {
+  const { execute, roles, posts, replies } = createRulesCommand();
+  roles.add('mod-role-id');
+  await execute();
+  assert.deepEqual(posts, [buildAgreeMessage()]);
+  assert.match(JSON.stringify(replies[0]), /<#rules>/);
+});
+
+void it('blocks stale commands when disabled and reports an unavailable channel privately', async () => {
+  const { execute, roles, channel, posts, replies } = createRulesCommand();
+  roles.add('mod-role-id');
+  config.onboarding.enabled = false;
+  await execute();
+  assert.match(JSON.stringify(replies[0]), /disabled/);
+  config.onboarding.enabled = true;
+  channel.isSendable = () => false;
+  await execute();
+  assert.match(JSON.stringify(replies[1]), /Could not post/);
+  assert.equal(posts.length, 0);
 });
