@@ -9,7 +9,9 @@
   "scripts": {
     "build": "tsup && tsc-alias",
     "start": "node dist/index.js",
-    "dev": "tsx watch src/index.ts",
+    "dev": "pnpm prisma:dev && pnpm run --parallel '/^watch:/'",
+    "watch:bot": "tsx watch src/index.ts",
+    "watch:prisma": "prisma generate --watch",
     "deploy": "tsx src/scripts/deploy-commands.ts",
     "docker:build": "NODE_VERSION=$(cat .nvmrc | tr -d 'v') docker compose -f docker-compose.dev.yml build",
     "docker:dev": "NODE_VERSION=$(cat .nvmrc | tr -d 'v') docker compose -f docker-compose.dev.yml up -d",
@@ -24,11 +26,12 @@
     "test": "tsx --test '**/*.test.ts'",
     "test:ci": "NODE_ENV=test node --test \"dist/**/*.test.js\"",
     "prepare": "husky || true",
-    "pre-commit": "lint-staged",
+    "pre-commit": "lint-staged --concurrent false",
     "sync-guides": "tsx src/scripts/sync-guides.ts",
     "sync-guides:init": "tsx src/scripts/sync-guides.ts --initialize",
     "agent-ready": "bash scripts/agent-ready.sh",
     "link-agent-skills": "bash scripts/link-agent-skills.sh",
+    "prisma:dev": "pnpm migrate:deploy && pnpm prisma:generate",
     "prisma:generate": "prisma generate",
     "migrate:dev": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
@@ -59,7 +62,7 @@
   },
   "lint-staged": {
     "*.{js,ts}": "pnpm run lint:fix",
-    "*.{js,ts,json}": "oxfmt --no-error-on-unmatched-pattern"
+    "*": "pnpm run fmt --no-error-on-unmatched-pattern"
   },
   "packageManager": "pnpm@12.21.0"
 }
